@@ -1369,3 +1369,4 @@ programmer is also the only way to restore `optiboot.bin`.
 ## License
 
 MIT. See [LICENSE](LICENSE). This covers the code and data in this repository. ELEGOO's material that `scripts/fetch-elegoo.sh` downloads, and the stock firmware that `scripts/stock.sh` reads, stay under their owners' terms.
+
