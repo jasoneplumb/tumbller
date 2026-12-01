@@ -1,0 +1,109 @@
+name: Claude Code Review
+
+on:
+  pull_request:
+    types: [labeled]
+
+jobs:
+  review:
+    if: >-
+      github.event.label.name == 'review-requested'
+      && contains(github.event.pull_request.labels.*.name, 'review-requested')
+    # Concurrency on the job, not the workflow: a workflow-level group lets an
+    # unrelated skipped run cancel the real labeled review.
+    concurrency:
+      group: review-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+      id-token: write
+    env:
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      # Timestamp before the review so the tripwire counts only this run's comments.
+      - name: Mark review start
+        id: start
+        run: echo "ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+
+      # Agent mode does not inject PR context; the prompt must name repo and PR.
+      - uses: anthropics/claude-code-action@459ad358ae43fea66bfefd0a1f8d840b4b9791fb # v1.0.194
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ env.PR }}
+
+            Review the diff, excluding the stock firmware backup and recorded
+            data:
+
+                git diff $(git merge-base origin/mainline HEAD) HEAD -- . ':!firmware/stock' ':!data'
+
+            Do not read the files under firmware/stock/; they are a binary
+            backup read from the board, not authored code. Do not read the
+            logs under data/ through; they are recordings from the robot. The
+            one exception: when the README or the PR body cites a figure from
+            a log under data/, you may query that log to check the figure. To
+            see which files changed, including those, use `git diff --stat`
+            with the same base.
+
+            This is control firmware for a two-wheeled self-balancing robot
+            (ATmega328P, bare-metal avr-gcc) and a host simulation of it.
+            Review it for:
+            - Logic errors and edge cases
+            - Sign and unit errors against the conventions stated at the top
+              of core/control.h (tilt, yaw, motor voltage, wheel angle)
+            - Control and dynamics errors: wrong equations of motion, an
+              integrator that can wind up, a filter or loop that is unstable
+              at the 200 Hz control rate
+            - Safety: any path that can drive the motors while disarmed, past
+              the tilt cutoff, beyond the voltage limit, or after a controller
+              switch without a reset
+            - Portability of core/: hardware or host-only dependencies, heap
+              allocation, or code that behaves differently where double is
+              32-bit
+            - Measured versus guessed: a plant parameter or gain presented as
+              measured or identified when it is a guess
+            - Tests that cannot fail, or claims in the README or PR body that
+              the tests do not support
+            - Anything that could overwrite the bootloader or the stock
+              firmware backup
+
+            You can run only `git` and `gh` here. `make`, compilers, Python and
+            other programs are not available, so do not try them: review by
+            reading, and say in the summary that build and test claims were
+            not re-run. Write the summary once you have covered the diff; do
+            not leave it to the last turns.
+
+            Focus on substantive issues. Skip formatting and naming bikeshedding.
+
+            Use `mcp__github_inline_comment__create_inline_comment` (with
+            `confirmed: true`) for line-specific findings. Post a summary with
+            `gh pr comment` whose first line is
+
+                🔍 Review verdict: N findings
+
+            and post it even when N is 0. Only post GitHub comments.
+          claude_args: '--model claude-sonnet-5 --max-turns 60 --allowedTools "Read,Grep,Glob,Bash(gh:*),Bash(git:*),mcp__github_inline_comment__create_inline_comment"'
+
+      # A "successful" review that posted nothing is a vacuous gate.
+      - name: Fail if the review posted nothing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SINCE: ${{ steps.start.outputs.ts }}
+        run: |
+          issue=$(gh api "repos/${{ github.repository }}/issues/$PR/comments?per_page=100" \
+            --jq "[.[] | select(.created_at >= \"$SINCE\")] | length")
+          inline=$(gh api "repos/${{ github.repository }}/pulls/$PR/comments?per_page=100" \
+            --jq "[.[] | select(.created_at >= \"$SINCE\")] | length")
+          echo "comments posted by this run: summary $issue, inline $inline"
+          if [ "$issue" -eq 0 ] && [ "$inline" -eq 0 ]; then
+            echo "::error::Review run posted no comments; vacuous review gate."
+            exit 1
+          fi

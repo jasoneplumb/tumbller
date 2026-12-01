@@ -1,0 +1,71 @@
+"""Tests for the gain design tool's scoring. No simulation needed."""
+
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import gains  # noqa: E402
+
+REFERENCE = {name: 2.0 for name, _, _ in gains.TERMS}
+
+
+class Variants(unittest.TestCase):
+    def test_scales_parameters_and_lengthens_the_delay_by_one_period(self):
+        base = {"motor_r": 8.0, "delay_steps": 0.0, "l_com": 0.03}
+        self.assertEqual(gains.variant_params({}, base), {})
+        self.assertEqual(gains.variant_params({"motor_r": 0.5}, base), {"motor_r": 4.0})
+        self.assertEqual(gains.variant_params({"delay_steps": None}, base), {"delay_steps": 1.0})
+
+
+class VariantScore(unittest.TestCase):
+    def test_the_reference_scores_the_sum_of_the_weights(self):
+        total = sum(weight for _, _, weight in gains.TERMS)
+        self.assertAlmostEqual(gains.variant_score(dict(REFERENCE), REFERENCE), total)
+
+    def test_each_term_counts_relative_to_the_reference(self):
+        terms = dict(REFERENCE, **{"step peak drive, V": 1.0})
+        drop = gains.WEIGHTS["step peak drive, V"] * 0.5
+        self.assertAlmostEqual(gains.variant_score(terms, REFERENCE),
+                               gains.variant_score(REFERENCE, REFERENCE) - drop)
+
+    def test_the_shake_rate_is_a_limit_not_a_score(self):
+        within = dict(REFERENCE, **{"shake rate, 1/s": 2.0 + gains.SHAKE_MARGIN})
+        beyond = dict(REFERENCE, **{"shake rate, 1/s": 2.1 + gains.SHAKE_MARGIN})
+        self.assertAlmostEqual(gains.variant_score(within, REFERENCE),
+                               gains.variant_score(REFERENCE, REFERENCE))
+        self.assertEqual(gains.variant_score(beyond, REFERENCE), gains.FAIL)
+
+    def test_a_zero_reference_counts_against_its_floor(self):
+        """The robot's gains may not overshoot at all on some variant."""
+        name = "step speed overshoot, m/s"
+        reference = dict(REFERENCE, **{name: 0.0})
+        terms = dict(REFERENCE, **{name: 0.02})
+        expected = (gains.variant_score(REFERENCE, REFERENCE) - gains.WEIGHTS[name]
+                    + gains.WEIGHTS[name] * 0.02 / gains.FLOORS[name])
+        self.assertAlmostEqual(gains.variant_score(terms, reference), expected)
+
+    def test_every_scored_term_has_a_floor(self):
+        for name, weight in gains.WEIGHTS.items():
+            if weight > 0:
+                self.assertGreater(gains.FLOORS[name], 0.0, name)
+
+    def test_a_fall_fails(self):
+        self.assertEqual(gains.variant_score(None, REFERENCE), gains.FAIL)
+
+
+class Ranges(unittest.TestCase):
+    def test_gains_are_clamped_to_their_ranges(self):
+        low = gains.to_gains([-50.0] * len(gains.RANGES))
+        for name, (lowest, _) in gains.RANGES.items():
+            self.assertEqual(low[name], lowest)
+
+    def test_the_robots_gains_are_inside_the_ranges(self):
+        for name, value in gains.CURRENT.items():
+            low, high = gains.RANGES[name]
+            self.assertTrue(low <= value <= high, name)
+
+
+if __name__ == "__main__":
+    unittest.main()

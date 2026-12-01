@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - mainline
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# What a green run means: the closed-loop simulation tests pass on the host,
+# under the default noise seed and those `make seeds` sweeps, and the control
+# core and the firmware image build for the ATmega328P with warnings as errors.
+# These are the steps of `make gate`, run separately so each has its own log. Nothing here touches a board, so it says nothing about
+# the real robot.
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install the AVR toolchain
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-avr avr-libc binutils-avr
+
+      - run: make test
+      - run: make avr-check
+      # The image is checked against the 512-byte boot section the README
+      # requires (high fuse 0xDE), as `make gate` does.
+      - run: make fw BOOT_512=1
+      - run: make seeds

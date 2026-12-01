@@ -1,0 +1,22 @@
+# Build output
+build/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Local working directories and agent settings
+clones/
+logs/
+.claude/settings.local.json
+.DS_Store
+
+# Third-party material, fetched or read locally, never committed:
+# scripts/fetch-elegoo.sh fills firmware/elegoo-v1.1/,
+# scripts/stock.sh backup fills firmware/stock/.
+firmware/elegoo-v1.1/*
+!firmware/elegoo-v1.1/README.md
+!firmware/elegoo-v1.1/SHA256SUMS
+firmware/stock/*
+!firmware/stock/SHA256SUMS
