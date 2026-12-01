@@ -53,7 +53,7 @@ Corrections to the vendor's own documents:
 - The DX-BT16 datasheet's 1-based AT+BAUD table does not match this unit,
   which reports `+BAUD=0` at 9600.
 - The GA37-520 motor datasheet (1:30, 26 pulses) does not fit the 576 encoder
-  edges per wheel revolution measured on the robot (README, "Encoder count").
+  edges per wheel revolution measured on the robot ([docs/hardware.md, "Encoder count"](../../docs/hardware.md#encoder-count)).
 
 Lights on the robot: the battery box has its own LED, green while charging,
 off when full, flashing red when low (manual, "Assembly the battery box" and

@@ -16,7 +16,7 @@
 # restored with scripts/stock.sh restore.
 #
 # The image may be at most 30,720 bytes unless BOOT_512=1 says the board's high
-# fuse is 0xDE (README, "Boot section and fuses"): `make flash BOOT_512=1`.
+# fuse is 0xDE (docs/hardware.md, "Boot section and fuses"): `make flash BOOT_512=1`.
 
 BUILD ?= build
 PORT ?= /dev/cu.usbserial-1420
@@ -51,8 +51,8 @@ AVR_NM = $(dir $(AVR_GCC))avr-nm
 AVR_OBJS := $(CORE:core/%.c=$(BUILD)/avr/%.o)
 # -mcall-prologues saves and restores registers through shared libgcc routines
 # instead of inline in each function: about 600 bytes smaller under avr-gcc 7.3
-# and 820 under 14, for about 12 cycles (under 1 us) a call (README, "Build and
-# test").
+# and 820 under 14, for about 12 cycles (under 1 us) a call (docs/development.md,
+# "Flash budget").
 AVR_CFLAGS := -mmcu=atmega328p -Os -mcall-prologues -std=c11 $(WARN)
 FW_CFLAGS := -DF_CPU=16000000UL -ffunction-sections -fdata-sections -Wl,--gc-sections
 
@@ -87,7 +87,7 @@ define check_size
 		echo "image would overlap the boot section: $$size bytes, over $(APP_MAX)." >&2; \
 		echo "A board whose high fuse is 0xDE (512-byte boot section) takes up to $(APP_MAX_512):" >&2; \
 		echo "  make fw BOOT_512=1    make flash BOOT_512=1" >&2; \
-		echo "Check or set the fuses with an ISP programmer first: README, 'Boot section and fuses'." >&2; \
+		echo "Check or set the fuses with an ISP programmer first: docs/hardware.md, 'Boot section and fuses'." >&2; \
 		exit 1; }
 endef
 
@@ -159,7 +159,7 @@ seeds: | $(BUILD)
 
 # Everything CI checks, each step's output in BUILD/gate/STEP.log. Every step
 # runs; one summary line follows, and the target fails if any step did. The
-# image is checked against the board the README requires (high fuse 0xDE), so
+# image is checked against the board docs/hardware.md requires (high fuse 0xDE), so
 # the steps run with BOOT_512=1; `make flash` still needs it given.
 GATE_STEPS := test avr-check fw seeds
 

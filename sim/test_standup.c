@@ -180,7 +180,8 @@ static void test_moves_clear_of_the_stand(void)
                 }
                 clearance[moving] = nearest;
                 /* The stand was left, and the clearance measured. Moving off,
-                 * the model gives 12 to 18 cm (README), the check 10. */
+                 * the model gives 12 to 18 cm (docs/behaviour.md), the check
+                 * 10. */
                 const bool ok = w.up_at > 0.0 && rig.loop.clear == 0.0f
                     && fabs(rig.plant.s.theta) < 3.0 * DEG && p->rest_height > 0.0
                     && isfinite(nearest) && (!moving || (!touched && nearest >= 0.10));
@@ -331,8 +332,9 @@ static void test_not_upright_until_up(void)
     CHECK(tb_loop_upright(&rig.loop));
 }
 
-/* A fall that comes to rest in the window, as one log shows (README,
- * "Standing up"), is not taken for a stand: it waits to be held upright. */
+/* A fall that comes to rest in the window, as one log shows
+ * (docs/behaviour.md, "Standing up"), is not taken for a stand: it waits to
+ * be held upright. */
 static void test_no_stand_up_after_a_fall(void)
 {
     rig_t rig;

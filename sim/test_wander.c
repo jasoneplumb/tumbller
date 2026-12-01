@@ -1140,8 +1140,8 @@ static void test_ir_sides_other_bumps(void)
 }
 
 /* The range sensor as on the robot: the distance from its face, which is
- * `face` behind the front, read as 1.03 times it plus 14 mm (README), once
- * every 50 ms (10 control periods), no echo beyond 4 m. */
+ * `face` behind the front, read as 1.03 times it plus 14 mm
+ * (docs/behaviour.md), once every 50 ms (10 control periods), no echo beyond 4 m. */
 typedef struct {
     double face;
     float reading;

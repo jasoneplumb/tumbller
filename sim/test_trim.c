@@ -304,8 +304,8 @@ static void test_captures_on_a_stand(void)
                    tried, (double)rig.loop.limits.trim / DEG);
         }
         CHECK(ok);
-        /* Then, balancing leaning on the stand for 10 s, as the README says
-         * the model does: it stays armed at little voltage, never near the
+        /* Then, balancing leaning on the stand for 10 s, as
+         * docs/behaviour.md says the model does: it stays armed at little voltage, never near the
          * saturation stop, and the trim stays at the lean. */
         double volts = 0.0, saturated = 0.0;
         while (rig.t < 10.0) {

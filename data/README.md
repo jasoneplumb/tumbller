@@ -7,7 +7,7 @@ names: `cdeg` is 0.01 degree, `crad_s` is 0.01 rad/s, `mv` is millivolts,
 motor test, 2 balance.
 
 **Encoder count.** Every log here was recorded with the firmware taking one
-wheel revolution as 890 encoder edges; it is 576 (README, "Encoder count").
+wheel revolution as 890 encoder edges; it is 576 ([docs/hardware.md, "Encoder count"](../docs/hardware.md#encoder-count)).
 Their wheel columns (`wheel_crad_s`, `target_crad_s`, `left_mrad`,
 `right_mrad`) are as recorded, so multiply them by 890 / 576 = 1.545 for true
 units, and the speeds and distances given to the drive commands were 1.545
@@ -166,7 +166,7 @@ answered `err sum` without stopping).
 | `wander-checksum-ble-2026-11-28.csv` | `v 6000`, `b 150`, `x` at 8 s: 144 s of wander, 9 back-ups, battery 7.09-7.22 V while armed, loop at most 2.6 ms, no overruns, ended on the time limit. No line refused over Bluetooth. |
 
 Since the balance trim was added, the report carries `t0=` after `t=`, the
-balance trim θ0 (README, "Balance trim"), logged as a `trim_cdeg` column, and
+balance trim θ0 ([docs/behaviour.md, "Balance trim"](../docs/behaviour.md#balance-trim)), logged as a `trim_cdeg` column, and
 `t=` (`tilt_cdeg`) is the tilt measured from θ0: the tilt read is
 `tilt_cdeg + trim_cdeg`. The flight record's tilt is measured from θ0 too, but
 the record does not keep θ0, which can move during a run; `t` after the run

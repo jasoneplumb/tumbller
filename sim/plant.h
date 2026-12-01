@@ -4,7 +4,7 @@
  *
  * Each parameter in plant_init is marked measured, fitted, chosen or
  * guessed. The fitted ones come from tools/fit.py on the logs in data/
- * (README, "Fitting the unknown parameters"); the motor ones from
+ * (docs/simulation.md, "Fitting the unknown parameters"); the motor ones from
  * `tools/fit.py motor` on the voltage sweep. Gear play, when `backlash` is
  * set, is modelled for driving and balancing but not for turning. A stand
  * the body can rest on, when `rest_front` or `rest_back` is set, holds the

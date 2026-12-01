@@ -8,8 +8,8 @@ first reply within a week.
 
 In scope: the firmware under `fw/` and `core/`, and the host tool and scripts
 under `tools/` and `scripts/`. That includes anything that lets a Bluetooth or
-serial peer drive the robot in ways the README does not document, or keeps the
-motors running after the link watchdog should have stopped them.
+serial peer drive the robot in ways the README and `docs/` do not document,
+or keeps the motors running after the link watchdog should have stopped them.
 
 ## The Bluetooth link is not authenticated
 

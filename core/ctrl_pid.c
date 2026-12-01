@@ -67,8 +67,8 @@ void tb_pid_init(tb_pid_t *ctx, tb_controller_t *iface, const char *name)
      * speed gains were 0.9 and 0.4 with wheel speeds read 1.545 times low
      * (an encoder count of 890 per turn, not 576); these are the same gains
      * in true units, so the robot behaves as it did. A search on the
-     * identified plant (tools/gains.py, README "Choosing the gains") found
-     * nothing better that is not also closer to shaking. */
+     * identified plant (tools/gains.py; docs/simulation.md, "Choosing the
+     * gains") found nothing better that is not also closer to shaking. */
     ctx->params[TB_PID_KP_TILT] = 27.0f;
     ctx->params[TB_PID_KD_TILT] = 1.5f;
     ctx->params[TB_PID_KP_VEL] = 0.9f / 1.545f;
