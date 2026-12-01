@@ -29,7 +29,7 @@ jobs:
 
       - run: make test
       - run: make avr-check
-      # The image is checked against the 512-byte boot section the README
+      # The image is checked against the 512-byte boot section docs/hardware.md
       # requires (high fuse 0xDE), as `make gate` does.
       - run: make fw BOOT_512=1
       - run: make seeds

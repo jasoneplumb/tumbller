@@ -113,10 +113,10 @@ typedef struct {
     float capture_time; /* s held still (`rest_rate`) before a run arms there */
 } tb_limits_t;
 
-/* The stand-up limits the firmware uses, chosen on the simulation (README,
- * "Standing up"; tested in sim/test_standup.c). At 6 V the model stood from
- * up to 28 degrees in 0.34 s at most, and from 36 degrees up not at any
- * voltage up to 7.2 V. The IMU reads a lean about 1.17 times too large, so
+/* The stand-up limits the firmware uses, chosen on the simulation
+ * (docs/behaviour.md, "Standing up"; tested in sim/test_standup.c). At 6 V
+ * the model stood from up to 28 degrees in 0.34 s at most, and from
+ * 36 degrees up not at any voltage up to 7.2 V. The IMU reads a lean about 1.17 times too large, so
  * 25 degrees read is about 21 true. TB_REST_MIN is also the band about a
  * saved trim that a run captures in (tb_loop_step), so a stand just outside
  * that band stands up: the robot's lengthened back stand rests 10 to
