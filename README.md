@@ -157,3 +157,5 @@ in [docs/behaviour.md](docs/behaviour.md); the host tool is in
 ## License
 
 MIT. See [LICENSE](LICENSE). This covers the code and data in this repository. ELEGOO's material that `scripts/fetch-elegoo.sh` downloads, and the stock firmware that `scripts/stock.sh` reads, stay under their owners' terms.
+
+This project is not affiliated with, endorsed by or sponsored by ELEGOO. ELEGOO, Tumbller and ElegooKit are trademarks of their respective owners and are used here only to identify the hardware and app this software works with.
