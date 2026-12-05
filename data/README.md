@@ -222,3 +222,10 @@ Robot checks on 2026-11-29 (evening) and 2026-11-30, over USB unless noted, batt
 | `left-channel-wiggle-usb-2026-11-30-run5.csv` | Battery off (4.1 V): every motor command refused, no movement. |
 | `left-channel-wiggle-usb-2026-11-30-run6.csv` | Pulses 1: right only; 2: neither; 3-5: left only (19.1, 34.0, 3.4 rad); 6-12: neither, with the battery at 7.8 V. The dead side moves, so the fault is shared. |
 | `left-channel-wiggle-usb-2026-11-30-run7.csv` | Left about 35 rad every pulse; right dead for 3 pulses, then about 31 rad from 12.5 s once the operator pressed the board. |
+
+Wheel check for #11, 2026-12-04, over USB at 115200, battery on, both wheels off the ground. Recorded with 576 encoder edges per turn, so the wheel columns are in true units: read them with `tools/fit.py motor --log FILE --edges 576`. The firmware revision was not read: the boot line does not report it, and no flash is recorded since `d7921cd` (2026-11-30). The account is in [docs/behaviour.md](../docs/behaviour.md).
+
+| File | What it is |
+| --- | --- |
+| `sweep-wheels-check-2026-12-04.csv` | `tools/tumbller.py sweep` defaults (0.25 V steps to ±5 V, forward then backward). Battery 7.67-7.84 V under the sweep. The right wheel dragged: first moved between 0.75 and 1.00 V, coast-down 32.4 rad/s^2. |
+| `sweep-wheels-check-2026-12-04-run2.csv` | The same sweep, after both wheels were turned by hand with the robot off. Battery 7.61-7.78 V. The right wheel was back in its 2026-11-16 band: first moved between 0.25 and 0.50 V, coast-down 12.0 rad/s^2. |

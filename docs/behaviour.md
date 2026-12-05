@@ -76,8 +76,8 @@ Checked on the board on 2026-11-16:
   its 2026-11-16 band: first moved between 0.25 and 0.50 V, coasted down at
   12.0 rad/s^2, 0.271 V per rad/s; its line crossed zero at 0.37 V. The left
   wheel was 0.260 V per rad/s, first moved between 0.50 and 0.75 V, and
-  crossed zero at 0.27 V in the second sweep. The battery held 7.61 to 7.78 V
-  under it. A right drive that settles into drag between sessions may be the
+  crossed zero at 0.27 V in the second sweep. The battery read 7.67 to 7.84 V during the first sweep
+  and 7.61 to 7.78 V during the second. A right drive that settles into drag between sessions may be the
   earlier intermittent drive fault; a sweep at the start of a bench session
   shows it.
 
