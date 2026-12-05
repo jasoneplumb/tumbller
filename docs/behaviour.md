@@ -83,6 +83,26 @@ Checked on the board on 2026-11-16:
   earlier intermittent drive fault; a sweep at the start of a bench session
   shows it.
 
+- Loaded balance on 2026-12-05 (#11): an iPhone resting on its kickstand on
+  top of the robot, on a hard-wood bench, at 5 reports a second (logs and
+  commands in `data/README.md`). With the robot's own gains the loaded hold
+  rocked 2.32 degrees of tilt SD, about 5 times the 0.48 degrees of the same
+  day's hold without the phone. The motors worked about 2.6 times as hard,
+  and the period grew from 1.0 to 1.4 s. The phone was modelled as 0.187 kg
+  at a height above the axle fitted to those two holds (0.24 m, by the
+  rocking ratio and the period). `tools/gains.py`'s scenarios were then run on
+  that plant, benchmarked against the robot's own gains on the unloaded one.
+  On the loaded model the robot's own gains fell in both driving scenarios.
+  The search gave kp_tilt 42.319, kd_tilt 1.184, kp_vel 0.636 and ki_vel
+  0.267, set at runtime with `p`. With them the loaded hold rocked 0.47
+  degrees with a 0.59 V median drive, the unloaded figures again. Straight
+  drives of 0.1 m/s for 1 s travelled 11.5 to 15.3 cm and peaked at 0.21 to
+  0.25 m/s, the same overshoot ratio as unloaded. Turns from rest at 0.3 and
+  0.5 rad/s each way landed within 4 degrees of the command with about 1
+  degree of tilt. A 0.5 rad/s left turn started 4 s after a reverse drive
+  peaked at 1.26 rad/s and touched the 6 V limit. The same turn from rest
+  did not, so leave the robot to settle between a straight drive and a turn.
+
 Driving and turning on the ground, checked on 2026-11-17 and 2026-11-23 at a
 6 V limit (logs in `data/`). Speeds and distances are in true units, 1.545
 times what the firmware reported then (see the [encoder count](hardware.md#encoder-count)), and the

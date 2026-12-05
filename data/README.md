@@ -229,3 +229,13 @@ Wheel check for #11, 2026-12-04, over USB at 115200, battery on, both wheels off
 | --- | --- |
 | `sweep-wheels-check-2026-12-04.csv` | `tools/tumbller.py sweep` defaults (0.25 V steps to ±5 V, forward then backward). Battery 7.666-7.866 V under the sweep. The right wheel dragged: first moved between 0.75 and 1.00 V, coast-down 32.4 rad/s^2. |
 | `sweep-wheels-check-2026-12-04-run2.csv` | The same sweep, after both wheels were turned by hand with the robot off. Battery 7.613-7.781 V. The right wheel first moved between 0.25 and 0.50 V and coasted down at 12.0 rad/s^2, both in its 2026-11-16 band, but its line crossed zero at 0.37 V against 0.18 V then: some drag may remain. |
+
+Loaded balance for #11, 2026-12-05: an iPhone resting on its kickstand on top of the robot, not attached; the operator saw it stay put. All on a hard-wood bench, over USB, battery on, with `v 6000` and a timed `b`. At 5 reports a second: the link was at 9600 for the first four and at 115200 for the turns, but no run sent `r`. Recorded with 576 encoder edges per turn. The "loaded design" gains are `p 0 42319`, `p 1 1184`, `p 2 636`, `p 3 267`, sent at the start of each run and not kept across a reset. The account is in [docs/behaviour.md](../docs/behaviour.md).
+
+| File | What it is |
+| --- | --- |
+| `balance-no-phone-bench-usb-2026-12-05.csv` | `b 60`, no phone, the robot's own gains. Battery 7.352-7.482 V. Tilt SD 0.48 deg, drive median 0.56 V: today's baseline, in line with 2026-11-16. |
+| `balance-phone-kickstand-usb-2026-12-05.csv` | `b 60`, phone on, the robot's own gains. Battery 7.298-7.498 V. Tilt SD 2.32 deg, period 1.4 s, drive median 1.43 V, trim drifting +3.6 to +4.3 deg: about 5 times the baseline rocking. |
+| `balance-phone-kickstand-gains-usb-2026-12-05.csv` | `b 60`, phone on, the loaded design gains. Battery 7.283-7.398 V. Tilt SD 0.47 deg, drive median 0.59 V: back to the baseline. |
+| `balance-phone-kickstand-gains-drive-usb-2026-12-05.csv` | `b 75`, phone on, loaded design gains; `d 100 0 1000` and `d -100 0 1000` twice, and `d 0 ±500 1000` once each way. Battery 7.107-7.367 V. Straight drives travelled 11.5-15.3 cm for a nominal 10. The left turn, 4 s after a reverse drive, peaked at 1.26 rad/s and touched the 6 V limit. |
+| `balance-phone-kickstand-gains-turns-usb-2026-12-05.csv` | `b 60`, phone on, loaded design gains; `d 0 ±300 1500` twice each way and `d 0 ±500 1000` once each way, from rest. Battery 7.199-7.375 V. Every turn within 4 deg of its command, tilt within about 1 deg, at most 1.4 V. |
