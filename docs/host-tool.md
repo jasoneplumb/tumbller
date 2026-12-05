@@ -13,7 +13,7 @@ for `--ble`, which needs [bleak](https://bleak.readthedocs.io/) 3.1 or later
 | `tools/tumbller.py recorder --log record.csv` | Reads back the flight record of the latest balance run. |
 | `tools/logcut.py summary data/FILE.csv` | Rows, duration, modes and columns of a log. `slice` cuts it by time, mode and column, `transitions --col wander` lists each change of a column. |
 | `tools/fit.py fit` | Fits the simulation's unknown parameters to the logs in `data/`. Needs `make simulate`. |
-| `tools/fit.py motor` | Measures the motor constants from the voltage sweep in `data/`. |
+| `tools/fit.py motor [--log FILE.csv --edges 576]` | Measures the motor constants from a voltage sweep, by default `data/sweep-2026-11-16.csv`. `--edges` names the encoder count the log was recorded with, 890 before 2026-11-23 and 576 since ([Encoder count](hardware.md#encoder-count)); it is required with `--log`. |
 | `tools/gains.py design` | Searches for balance gains on the identified plant. Needs `make simulate`. |
 
 Opening the port resets the board. The tool sends a stop command when it

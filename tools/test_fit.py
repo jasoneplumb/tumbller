@@ -4,6 +4,7 @@ or board needed."""
 import math
 import os
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -170,6 +171,44 @@ class MotorConstants(unittest.TestCase):
         self.assertAlmostEqual(result["motor_tau"], 0.06, delta=0.002)
         self.assertAlmostEqual(result["rate"], 0.9, delta=0.03)
         self.assertEqual(result["start"], (0.5, 0.75))
+
+
+class SweepEncoderCount(unittest.TestCase):
+    """A sweep log's angles are scaled by the encoder count it was recorded
+    with (#17): 890 edges before 2026-11-23, 576 since."""
+
+    def write_log(self, rows):
+        """The rows (as MotorConstants.sweep makes them) as a sweep CSV whose
+        angles are in true units: what the firmware logs with 576 edges."""
+        handle = tempfile.NamedTemporaryFile("w", suffix=".csv", delete=False, newline="")
+        self.addCleanup(os.unlink, handle.name)
+        with handle:
+            handle.write("host_s,mode,left_mv,left_mrad,right_mrad\n")
+            for t, mode, volts, (left, right) in rows:
+                handle.write("%.4f,%d,%d,%.1f,%.1f\n" % (t, mode, round(volts * 1000), left * 1000, right * 1000))
+        return handle.name
+
+    def test_read_sweep_scales_by_its_argument_and_defaults_to_the_old_count(self):
+        path = self.write_log([(0.0, 1, 1.0, (2.0, 3.0))])
+        self.assertAlmostEqual(fit.read_sweep(path, 1.0)[0][3][0], 2.0)
+        self.assertAlmostEqual(fit.read_sweep(path)[0][3][1], 3.0 * fit.LOG_SCALE)
+
+    def test_a_576_edge_log_read_at_its_count_gives_the_true_motor_constant(self):
+        path = self.write_log(MotorConstants().sweep(motor_k=0.26))
+        right = fit.motor_constants(fit.read_sweep(path, fit.EDGES_SCALE[576]), 1)
+        wrong = fit.motor_constants(fit.read_sweep(path, fit.EDGES_SCALE[890]), 1)
+        self.assertAlmostEqual(right["motor_k"], 0.26, delta=0.003)
+        self.assertAlmostEqual(wrong["slope"] * fit.LOG_SCALE, right["slope"], delta=0.002)
+
+    def test_motor_refuses_a_log_without_its_edge_count(self):
+        with self.assertRaises(SystemExit) as caught:
+            fit.main(["motor", "--log", "any.csv"])
+        self.assertIn("--edges", str(caught.exception.code))
+
+    def test_motor_refuses_another_count_for_the_default_log(self):
+        with self.assertRaises(SystemExit) as caught:
+            fit.main(["motor", "--edges", "576"])
+        self.assertIn("890", str(caught.exception.code))
 
 
 class StepAndShake(unittest.TestCase):
