@@ -32,7 +32,7 @@ The signed-out viewer rendered both layers and prompted for sign-in when opening
 
 ## Design defaults
 
-The first trial assumes a level hard floor, a clear stop area, physically excluded stairs and drops, a supervising operator, and an existing local Wi-Fi network. The owner reports the intermittent motor fault resolved. Verify both wheels and the loaded balance on the actual unit before route tests. The loaded footprint, wall offset, speed limits, and stop envelope are measured values. Numerical timing and performance targets in these documents are initial test criteria.
+The first trial assumes a level hard floor, a clear stop area, physically excluded stairs and drops, a supervising operator, and an existing local Wi-Fi network. The owner reports the intermittent motor fault resolved. Verify both wheels and the loaded balance on the actual unit before route tests. The loaded footprint, wall offset, speed limits, and stop envelope must be measured on the loaded robot before route tests; none has been measured yet, and the figures in these documents are starting values for that validation. Numerical timing and performance targets in these documents are initial test criteria.
 
 The design uses a native iPhone sensing app while keeping all navigation decisions on the Mac. It accepts manually reviewed geometry and a marked start for the first room. Runtime sensing covers the immediate drive corridor, with a stopped scan before committing to detours. This makes missed observations an explicit reason to hold instead of treating the entire Polycam mesh as current free space.
 
