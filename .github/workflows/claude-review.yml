@@ -48,8 +48,9 @@ jobs:
             Do not read the files under firmware/stock/; they are a binary
             backup read from the board, not authored code. Do not read the
             logs under data/ through; they are recordings from the robot. The
-            one exception: when the README or the PR body cites a figure from
-            a log under data/, you may query that log to check the figure. To
+            one exception: when the README, a file under docs/ or the PR body
+            cites a figure from a log under data/, you may query that log to
+            check the figure. To
             see which files changed, including those, use `git diff --stat`
             with the same base.
 
@@ -70,8 +71,8 @@ jobs:
               32-bit
             - Measured versus guessed: a plant parameter or gain presented as
               measured or identified when it is a guess
-            - Tests that cannot fail, or claims in the README or PR body that
-              the tests do not support
+            - Tests that cannot fail, or claims in the README, docs/ or the PR
+              body that the tests do not support
             - Anything that could overwrite the bootloader or the stock
               firmware backup
 
