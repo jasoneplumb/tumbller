@@ -136,6 +136,7 @@ in [docs/behaviour.md](docs/behaviour.md); the host tool is in
 | [docs/phone-app.md](docs/phone-app.md) | The ElegooKit app's buttons, and what happens when the phone is lost. |
 | [docs/simulation.md](docs/simulation.md) | The plant model against the robot, fitting its unknown parameters, and choosing the gains. |
 | [docs/development.md](docs/development.md) | Every `make` target, the gate and seeds, the flash budget, CI and review, and the full layout. |
+| [docs/perimeter/](docs/perimeter/README.md) | A design draft, not implemented: one supervised lap of a room's walls, with an iPhone on the robot for pose and depth and the Mac steering over Bluetooth. |
 | [data/README.md](data/README.md) | The logs recorded from the robot: columns, units and what each run was. |
 | [firmware/elegoo-v1.1/README.md](firmware/elegoo-v1.1/README.md) | The board's pin map and ELEGOO's published reference material. |
 | [CLAUDE.md](CLAUDE.md) | The quality gate and the telemetry analysis tools, for agents working here. |
