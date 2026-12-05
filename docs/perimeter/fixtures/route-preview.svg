@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="540" viewBox="0 0 1120 540" role="img" aria-labelledby="title desc">
+<title id="title">Tumbller synthetic room route and detour</title>
+<desc id="desc">Two top-down plans show the same inward offset lap, with the second illustrating an inward detour around a new obstacle.</desc>
+<rect width="100%" height="100%" fill="#f8faf9"/>
+<defs>
+<marker id="route" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+<path d="M0 0 L8 4 L0 8 Z" fill="#135f8c"/></marker>
+<marker id="detour" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto" markerUnits="userSpaceOnUse">
+<path d="M0 0 L8 4 L0 8 Z" fill="#95511c"/></marker>
+</defs>
+<text x="34" y="46" fill="#1f3439" font-family="sans-serif" font-size="29" font-weight="700">Tumbller single-room example</text>
+<text x="34" y="72" fill="#1f3439" font-family="sans-serif" font-size="15" font-weight="400">Synthetic geometry · Axle center paths in plan view</text>
+<text x="67" y="129" fill="#1f3439" font-family="sans-serif" font-size="20" font-weight="700">Offset perimeter loop</text>
+<polygon points="67.00,478.00 472.00,478.00 472.00,154.00 164.20,154.00 164.20,218.80 67.00,218.80" fill="#e9eeeb"/>
+<polygon points="346.45,360.55 391.00,360.55 391.00,320.05 346.45,320.05" fill="#b9c7c0" stroke="#5c7368" stroke-width="1.5"/>
+<polyline points="67.00,478.00 245.20,478.00" fill="none" stroke="#263c42" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="322.15,478.00 472.00,478.00" fill="none" stroke="#263c42" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="472.00,478.00 472.00,154.00" fill="none" stroke="#263c42" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="472.00,154.00 164.20,154.00" fill="none" stroke="#263c42" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="164.20,154.00 164.20,218.80" fill="none" stroke="#263c42" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="164.20,218.80 67.00,218.80" fill="none" stroke="#263c42" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="67.00,218.80 67.00,478.00" fill="none" stroke="#263c42" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="245.20,478.00 322.15,478.00" fill="none" stroke="#263c42" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 6"/>
+<polyline points="103.45,352.45 103.45,441.55 435.55,441.55 435.55,190.45 200.65,190.45 200.65,255.25 103.45,255.25 103.45,352.45" fill="none" stroke="#135f8c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="103.45,360.55 103.45,400.24" fill="none" stroke="#135f8c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#route)"/>
+<polyline points="277.60,441.55 326.20,441.55" fill="none" stroke="#135f8c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#route)"/>
+<circle cx="103.45" cy="352.45" r="7" fill="#fff" stroke="#135f8c" stroke-width="3"/>
+<text x="118.45" y="357.45" fill="#1f3439" font-family="sans-serif" font-size="14" font-weight="700">Start</text>
+<text x="242" y="504" fill="#1f3439" font-family="sans-serif" font-size="14" font-weight="400">Doorway closed in map</text>
+<text x="626" y="129" fill="#1f3439" font-family="sans-serif" font-size="20" font-weight="700">Inward detour and rejoin</text>
+<polygon points="626.00,478.00 1031.00,478.00 1031.00,154.00 723.20,154.00 723.20,218.80 626.00,218.80" fill="#e9eeeb"/>
+<polygon points="905.45,360.55 950.00,360.55 950.00,320.05 905.45,320.05" fill="#b9c7c0" stroke="#5c7368" stroke-width="1.5"/>
+<polyline points="626.00,478.00 804.20,478.00" fill="none" stroke="#263c42" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="881.15,478.00 1031.00,478.00" fill="none" stroke="#263c42" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="1031.00,478.00 1031.00,154.00" fill="none" stroke="#263c42" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="1031.00,154.00 723.20,154.00" fill="none" stroke="#263c42" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="723.20,154.00 723.20,218.80" fill="none" stroke="#263c42" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="723.20,218.80 626.00,218.80" fill="none" stroke="#263c42" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="626.00,218.80 626.00,478.00" fill="none" stroke="#263c42" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="804.20,478.00 881.15,478.00" fill="none" stroke="#263c42" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 6"/>
+<polyline points="662.45,352.45 662.45,441.55 707.00,441.55" fill="none" stroke="#135f8c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="893.30,441.55 994.55,441.55 994.55,190.45 759.65,190.45 759.65,255.25 662.45,255.25 662.45,352.45" fill="none" stroke="#135f8c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="707.00,441.55 893.30,441.55" fill="none" stroke="#135f8c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 6"/>
+<polygon points="763.70,465.04 836.60,465.04 836.60,409.15 763.70,409.15" fill="#e7a96e" stroke="#95511c" stroke-width="1.5"/>
+<polyline points="707.00,441.55 735.35,372.70 864.95,372.70 893.30,441.55" fill="none" stroke="#95511c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="779.90,372.70 824.45,372.70" fill="none" stroke="#95511c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#detour)"/>
+<polyline points="905.45,441.55 954.05,441.55" fill="none" stroke="#135f8c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#route)"/>
+<circle cx="662.45" cy="352.45" r="7" fill="#fff" stroke="#135f8c" stroke-width="3"/>
+<text x="677.45" y="357.45" fill="#1f3439" font-family="sans-serif" font-size="14" font-weight="700">Start</text>
+<text x="801" y="504" fill="#1f3439" font-family="sans-serif" font-size="14" font-weight="400">Doorway closed in map</text>
+</svg>
