@@ -64,6 +64,25 @@ Checked on the board on 2026-11-16:
   between 0.25 and 0.50 V. The fitted lines cross zero speed at 0.14 to
   0.29 V.
 
+- Wheel check on 2026-12-04 (#11), the same sweep with the wheels in the air
+  and the robot on its battery, read with `tools/fit.py motor --log FILE
+  --edges 576`. The first sweep
+  (`data/sweep-wheels-check-2026-12-04.csv`) found the right wheel dragging:
+  it first moved between 0.75 and 1.00 V, its fitted line crossed zero speed
+  at 0.67 V, and it coasted down at 32.4 rad/s^2, against 0.25 to 0.50 V,
+  0.18 V and 13.8 rad/s^2 on 2026-11-16. Both wheels were then turned by hand
+  with the robot off, and nothing was found or changed. The second sweep
+  (`data/sweep-wheels-check-2026-12-04-run2.csv`) had the right wheel first
+  moving between 0.25 and 0.50 V and coasting down at 12.0 rad/s^2, both in
+  its 2026-11-16 band, at 0.271 V per rad/s. Its line still crossed zero at
+  0.37 V, about twice the 0.18 V of 2026-11-16 and above the left wheel's
+  0.27 V in the same sweep, so some drag may remain. The left wheel was
+  0.260 V per rad/s and first moved between 0.50 and 0.75 V. The battery read
+  7.666 to 7.866 V during the first sweep and 7.613 to 7.781 V during the
+  second. A right drive that settles into drag between sessions may be the
+  earlier intermittent drive fault; a sweep at the start of a bench session
+  shows it.
+
 Driving and turning on the ground, checked on 2026-11-17 and 2026-11-23 at a
 6 V limit (logs in `data/`). Speeds and distances are in true units, 1.545
 times what the firmware reported then (see the [encoder count](hardware.md#encoder-count)), and the
