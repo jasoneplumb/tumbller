@@ -46,6 +46,10 @@ FIXED = {"v_max": 6.0, "kp_tilt": 27.0, "kd_tilt": 1.5, "kp_vel": 0.9 / 1.545,
 # units.
 LOG_SCALE = 890.0 / 576.0
 
+# Encoder edges per wheel turn a log was recorded with, to the scale that
+# turns its logged angles into true units (docs/hardware.md#encoder-count).
+EDGES_SCALE = {890: LOG_SCALE, 576: 1.0}
+
 # Fitted parameters: (start, low, high).
 SEARCH = {
     "l_com": (0.0285, 0.01, 0.15),      # axle to body centre of mass, m
@@ -230,15 +234,17 @@ def robot_features():
 #     J w' = -(tau_c + b w)
 # The two together give k, b / J and J R / k^2 but not R itself.
 
-def read_sweep(path):
+def read_sweep(path, wheel_scale=LOG_SCALE):
     """Rows of a sweep log as (seconds, mode, left V, (left, right) wheel
-    angle rad), angles in true units."""
+    angle rad), angles in true units. `wheel_scale` turns the logged angles
+    into true units: LOG_SCALE for a log recorded with the old 890-edge count,
+    1.0 for one recorded with 576 (since 2026-11-23)."""
     rows = []
     with open(path, newline="") as handle:
         for row in csv.DictReader(handle):
             rows.append((float(row["host_s"]), int(row["mode"]), float(row["left_mv"]) / 1000,
-                         (float(row["left_mrad"]) / 1000 * LOG_SCALE,
-                          float(row["right_mrad"]) / 1000 * LOG_SCALE)))
+                         (float(row["left_mrad"]) / 1000 * wheel_scale,
+                          float(row["right_mrad"]) / 1000 * wheel_scale)))
     return rows
 
 
@@ -497,8 +503,18 @@ def cmd_features(_args):
     show(robot_features())
 
 
-def cmd_motor(_args):
-    rows = read_sweep(os.path.join(ROOT, SWEEP_LOG))
+def cmd_motor(args):
+    if args.log is None:
+        if args.edges not in (None, 890):
+            sys.exit("%s was recorded with 890 edges per turn; --edges applies with --log" % SWEEP_LOG)
+        path, edges = os.path.join(ROOT, SWEEP_LOG), 890
+    elif args.edges is None:
+        sys.exit("--log needs --edges: 890 for a sweep recorded before 2026-11-23, "
+                 "576 for one since (docs/hardware.md#encoder-count)")
+    else:
+        path, edges = args.log, args.edges
+    print("%s, read as recorded with %d edges per turn" % (os.path.relpath(path, ROOT), edges))
+    rows = read_sweep(path, EDGES_SCALE[edges])
     wheels = [motor_constants(rows, wheel) for wheel in (0, 1)]
     print("%-38s %8s %8s %8s" % ("", "left", "right", "mean"))
 
@@ -580,7 +596,12 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("features", help="features of the robot's logs").set_defaults(func=cmd_features)
-    sub.add_parser("motor", help="motor constants from the sweep").set_defaults(func=cmd_motor)
+    motor = sub.add_parser("motor", help="motor constants from a voltage sweep")
+    motor.add_argument("--log", help="a sweep log; default %s" % SWEEP_LOG)
+    motor.add_argument("--edges", type=int, choices=sorted(EDGES_SCALE),
+                       help="encoder edges per turn the log was recorded with; "
+                            "required with --log, 890 for the default log")
+    motor.set_defaults(func=cmd_motor)
     compare = sub.add_parser("compare", help="simulate and compare with the robot")
     compare.add_argument("params", nargs="*", metavar="name=value")
     compare.add_argument("--set", action="append", default=[], metavar="NAME=VALUE",
