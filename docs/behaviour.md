@@ -72,12 +72,14 @@ Checked on the board on 2026-11-16:
   at 0.67 V, and it coasted down at 32.4 rad/s^2, against 0.25 to 0.50 V,
   0.18 V and 13.8 rad/s^2 on 2026-11-16. Both wheels were then turned by hand
   with the robot off, and nothing was found or changed. The second sweep
-  (`data/sweep-wheels-check-2026-12-04-run2.csv`) had the right wheel back in
-  its 2026-11-16 band: first moved between 0.25 and 0.50 V, coasted down at
-  12.0 rad/s^2, 0.271 V per rad/s; its line crossed zero at 0.37 V. The left
-  wheel was 0.260 V per rad/s, first moved between 0.50 and 0.75 V, and
-  crossed zero at 0.27 V in the second sweep. The battery read 7.67 to 7.84 V during the first sweep
-  and 7.61 to 7.78 V during the second. A right drive that settles into drag between sessions may be the
+  (`data/sweep-wheels-check-2026-12-04-run2.csv`) had the right wheel first
+  moving between 0.25 and 0.50 V and coasting down at 12.0 rad/s^2, both in
+  its 2026-11-16 band, at 0.271 V per rad/s. Its line still crossed zero at
+  0.37 V, about twice the 0.18 V of 2026-11-16 and above the left wheel's
+  0.27 V in the same sweep, so some drag may remain. The left wheel was
+  0.260 V per rad/s and first moved between 0.50 and 0.75 V. The battery read
+  7.666 to 7.866 V during the first sweep and 7.613 to 7.781 V during the
+  second. A right drive that settles into drag between sessions may be the
   earlier intermittent drive fault; a sweep at the start of a bench session
   shows it.
 

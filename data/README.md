@@ -227,5 +227,5 @@ Wheel check for #11, 2026-12-04, over USB at 115200, battery on, both wheels off
 
 | File | What it is |
 | --- | --- |
-| `sweep-wheels-check-2026-12-04.csv` | `tools/tumbller.py sweep` defaults (0.25 V steps to ±5 V, forward then backward). Battery 7.67-7.84 V under the sweep. The right wheel dragged: first moved between 0.75 and 1.00 V, coast-down 32.4 rad/s^2. |
-| `sweep-wheels-check-2026-12-04-run2.csv` | The same sweep, after both wheels were turned by hand with the robot off. Battery 7.61-7.78 V. The right wheel was back in its 2026-11-16 band: first moved between 0.25 and 0.50 V, coast-down 12.0 rad/s^2. |
+| `sweep-wheels-check-2026-12-04.csv` | `tools/tumbller.py sweep` defaults (0.25 V steps to ±5 V, forward then backward). Battery 7.666-7.866 V under the sweep. The right wheel dragged: first moved between 0.75 and 1.00 V, coast-down 32.4 rad/s^2. |
+| `sweep-wheels-check-2026-12-04-run2.csv` | The same sweep, after both wheels were turned by hand with the robot off. Battery 7.613-7.781 V. The right wheel first moved between 0.25 and 0.50 V and coasted down at 12.0 rad/s^2, both in its 2026-11-16 band, but its line crossed zero at 0.37 V against 0.18 V then: some drag may remain. |
