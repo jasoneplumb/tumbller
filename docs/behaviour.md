@@ -467,7 +467,12 @@ fell forward (`data/wander-carpet-noprop-fall-2026-11-29-record.csv`).
 So a period at the limit counts only if the tilt rate is not running against
 the drive (the two motors' sum, which is what pitches the body) by more than
 0.2 rad/s (`TB_SAT_CATCH_RATE` in `core/control.h`). Such a period pauses the
-count rather than clearing it. In the model, a
+count rather than clearing it. A period off the limit drains it at the rate it
+fills (`TB_SAT_LEAK`), so it grows while the drive is at the limit more than
+half the time. Until #21 a period off the limit cleared it; on the gains
+designed for a phone on top, a robot lifted at a 5 degree lean and swung 5
+degrees either way at 2 Hz dipped off the limit on each swing and was never
+stopped. In the model, a
 wander set off on a drag of 5% of the robot's weight takes a shove either
 way. It catches itself after up to 0.8 s at the limit, and the stop spares
 every catch that held the limit for under 1 s. A shove it still stops would

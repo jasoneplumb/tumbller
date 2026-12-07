@@ -97,7 +97,7 @@ static void test_tracks_speed(void)
     CHECK(fabs(mean_speed - 0.3) < 0.03);
 }
 
-/* The longest the output stays at the voltage limit without a break. */
+/* The largest the saturation count reaches (`saturated`). */
 static double run_watching_saturation(rig_t *rig, double seconds, double speed, bool hold_tilt)
 {
     const double end = rig->t + seconds;
@@ -224,8 +224,16 @@ static void test_saturation_count_rules(void)
     CHECK(periods(count_step(&loop, -6.0f, 2.0f, -0.5f), 9.0));
     CHECK(periods(count_step(&loop, 6.0f, -6.0f, 0.0f), 10.0)); /* spinning in place */
 
-    /* Off the limit for one period: cleared. */
-    CHECK(count_step(&loop, 5.9f, 5.9f, 0.0f) == 0.0f);
+    /* Off the limit: it drains at TB_SAT_LEAK, so a hand swinging the body
+     * that pulls the drive off the limit now and then does not clear it. */
+    const double drained = 10.0 - (double)TB_SAT_LEAK;
+    CHECK(periods(count_step(&loop, 5.9f, 5.9f, 0.0f), drained));
+    CHECK(periods(count_step(&loop, 6.0f, 6.0f, 0.0f), drained + 1.0));
+    /* Not below zero. */
+    for (int i = 0; i < 20; i++) {
+        count_step(&loop, 5.9f, 5.9f, 0.0f);
+    }
+    CHECK(loop.saturated == 0.0f);
 }
 
 /* As in fw/main.c: a balance run, wander and follow included, stops once
@@ -264,8 +272,8 @@ static bool stop_reached(const rig_t *rig)
 
 /* A wander setting off on carpet, with a shove of `push` rad/s on the
  * body as it sets off, as a hard start on the robot: 6 s with the saturation stop when `stop` is set, and
- * without it otherwise. Gives the longest the drive was held at the limit
- * without a break, s, and the largest true tilt; sets *stopped when the stop
+ * without it otherwise. Gives the largest the saturation count reached
+ * (`saturated`), s, and the largest true tilt; sets *stopped when the stop
  * cut the motors. */
 static double carpet_set_off(double push, bool stop, double *max_tilt, bool *stopped)
 {

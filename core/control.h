@@ -147,6 +147,12 @@ typedef struct {
  * robot came back at 0.35 to 0.87 rad/s while pinned on carpet
  * (data/wander-carpet-noprop-fall-2026-11-29-record.csv), the model at 0.4. */
 #define TB_SAT_CATCH_RATE 0.2f
+/* Off the limit, `saturated` drains at this many seconds a second rather
+ * than clearing, so it grows while the drive is at the limit more than half
+ * the time. A robot lifted and swung by hand pulls the drive off the limit
+ * on each swing; on the gains for a phone on top (#21) a count that cleared
+ * then was never reached (sim/test_balance.c, saturation_stop_on_pickup). */
+#define TB_SAT_LEAK 1.0f
 
 /* The trim kept in one EEPROM byte, in quarter degrees: erased EEPROM (0xFF)
  * reads as 0, as does anything beyond TB_TRIM_MAX. tb_trim_byte needs a trim
@@ -184,9 +190,10 @@ typedef struct {
     uint8_t active;
     bool armed;
     uint16_t faults; /* periods rejected for an unusable sample or command */
-    /* s an armed output has been held at the voltage limit, without a break;
-     * periods the drive turns the body back against it are not counted
-     * (TB_SAT_CATCH_RATE) */
+    /* s an armed output has been held at the voltage limit, less what has
+     * drained since (TB_SAT_LEAK); periods the drive turns the body back
+     * against it are not counted (TB_SAT_CATCH_RATE). Zero while disarmed or
+     * standing up. */
     float saturated;
     float rest;      /* s lain still in the stand-up window */
     float standup;   /* s left of a stand-up under way; 0 when there is none */
