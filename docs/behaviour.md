@@ -94,7 +94,7 @@ Checked on the board on 2026-11-16:
   that plant, benchmarked against the robot's own gains on the unloaded one.
   On the loaded model the robot's own gains fell in both driving scenarios.
   The search gave kp_tilt 42.319, kd_tilt 1.184, kp_vel 0.636 and ki_vel
-  0.267, set at runtime with `p`. With them the loaded hold rocked 0.47
+  0.267, set at runtime with `p`, and since #21 the firmware's defaults. With them the loaded hold rocked 0.47
   degrees with a 0.59 V median drive, the unloaded figures again. Straight
   drives of 0.1 m/s for 1 s travelled 11.5 to 15.3 cm and peaked at 0.21 to
   0.25 m/s, the same overshoot ratio as unloaded. Turns from rest at 0.3 and

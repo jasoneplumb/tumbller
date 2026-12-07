@@ -1,6 +1,7 @@
 """Tests for the gain design tool's scoring. No simulation needed."""
 
 import os
+import re
 import sys
 import unittest
 
@@ -61,10 +62,24 @@ class Ranges(unittest.TestCase):
         for name, (lowest, _) in gains.RANGES.items():
             self.assertEqual(low[name], lowest)
 
-    def test_the_robots_gains_are_inside_the_ranges(self):
-        for name, value in gains.CURRENT.items():
-            low, high = gains.RANGES[name]
-            self.assertTrue(low <= value <= high, name)
+    def test_the_reference_and_default_gains_are_inside_the_ranges(self):
+        for table in (gains.REFERENCE, gains.DEFAULT):
+            for name, value in table.items():
+                low, high = gains.RANGES[name]
+                self.assertTrue(low <= value <= high, name)
+
+    def test_the_defaults_match_the_firmware(self):
+        """DEFAULT is what core/ctrl_pid.c sets, so `score` scores the robot."""
+        source = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                              "core", "ctrl_pid.c")
+        with open(source) as handle:
+            text = handle.read()
+        names = {"kp_tilt": "KP_TILT", "kd_tilt": "KD_TILT", "kp_vel": "KP_VEL",
+                 "ki_vel": "KI_VEL"}
+        for name, macro in names.items():
+            found = re.search(r"params\[TB_PID_%s\] = ([0-9.]+)f;" % macro, text)
+            self.assertIsNotNone(found, macro)
+            self.assertAlmostEqual(float(found.group(1)), gains.DEFAULT[name], places=6)
 
 
 if __name__ == "__main__":

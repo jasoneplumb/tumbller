@@ -2,8 +2,8 @@
 """Choose the balance gains on the identified plant, by simulation.
 
     gains.py score [name=value ...]
-                        score a gain set (the robot's, with any changed) on
-                        each plant variant, scenario by scenario
+                        score a gain set (the firmware's defaults, with any
+                        changed) on each plant variant, scenario by scenario
     gains.py design [--starts N] [--seed S]
                         search for the gain set with the lowest score
 
@@ -23,12 +23,14 @@ exact. The scenarios:
     as sim/test_balance.c's tracks_speed requires.
 
 Each variant's score is a weighted sum of those terms, each relative to what
-the robot's current gains give on the same variant, so those gains score the
-sum of the weights on every one. A gain set's score is its worst variant's.
-It costs FAIL if on any variant it falls, does not hold the speed, or shakes
-more than the robot's gains do there (by SHAKE_MARGIN): those gains are known
-to be steady on the robot, and the model's shake is too small to judge by
-anything but its rate.
+the REFERENCE gains give on the same variant, so those gains score the sum of
+the weights on every one. A gain set's score is its worst variant's. It costs
+FAIL if on any variant it falls, does not hold the speed, or shakes more than
+the REFERENCE gains do there (by SHAKE_MARGIN): those gains are known to be
+steady on the unloaded robot, and the model's shake is too small to judge by
+anything but its rate. The firmware's defaults (DEFAULT) were designed for
+the robot with a phone on top, and fail that shake limit on this unloaded
+plant.
 
 Needs build/simulate (run `make simulate`). Python standard library only.
 """
@@ -44,8 +46,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import fit  # noqa: E402
 
-# The robot's gains in true units (core/ctrl_pid.c), and the ranges searched.
-CURRENT = {"kp_tilt": 27.0, "kd_tilt": 1.5, "kp_vel": 0.9 / 1.545, "ki_vel": 0.4 / 1.545}
+# The benchmark: the gains the unloaded robot ran until #21, in true units.
+# Scores are relative to these, and the search starts from them.
+REFERENCE = {"kp_tilt": 27.0, "kd_tilt": 1.5, "kp_vel": 0.9 / 1.545, "ki_vel": 0.4 / 1.545}
+# The firmware's defaults (core/ctrl_pid.c), designed for the robot with a
+# phone on top (#11, #21); what `score` starts from.
+DEFAULT = {"kp_tilt": 42.319, "kd_tilt": 1.184, "kp_vel": 0.636, "ki_vel": 0.267}
+# The ranges searched.
 RANGES = {"kp_tilt": (10.0, 45.0), "kd_tilt": (0.5, 3.0), "kp_vel": (0.1, 2.0),
           "ki_vel": (0.02, 1.5)}
 
@@ -179,12 +186,12 @@ def evaluate(gains, references, base):
 
 
 def reference_terms(base):
-    """The robot's gains' terms on each variant."""
+    """The REFERENCE gains' terms on each variant."""
     references = {}
     for label, change in VARIANTS.items():
-        terms = scenarios(CURRENT, variant_params(change, base), base["r_wheel"])
+        terms = scenarios(REFERENCE, variant_params(change, base), base["r_wheel"])
         if terms is None:
-            sys.exit("the robot's gains fail on the '%s' plant" % label)
+            sys.exit("the reference gains fail on the '%s' plant" % label)
         references[label] = terms
     return references
 
@@ -209,7 +216,7 @@ def show(gains, results, references):
 
 
 def cmd_score(args):
-    gains = dict(CURRENT)
+    gains = dict(DEFAULT)
     for item in args.gains:
         name, _, value = item.partition("=")
         if name not in RANGES:
@@ -228,7 +235,7 @@ def cmd_design(args):
     rng = random.Random(args.seed)
     best = None
     for attempt in range(args.starts):
-        start = [math.log(CURRENT[name]) for name in RANGES]
+        start = [math.log(REFERENCE[name]) for name in RANGES]
         if attempt > 0:
             start = [value + rng.uniform(-math.log(2), math.log(2)) for value in start]
         point, value = fit.nelder_mead(
@@ -239,8 +246,8 @@ def cmd_design(args):
         if best is None or value < best[0]:
             best = (value, gains)
     print()
-    print("the robot's gains:")
-    show(CURRENT, evaluate(CURRENT, references, base)[1], references)
+    print("the reference gains:")
+    show(REFERENCE, evaluate(REFERENCE, references, base)[1], references)
     print("\nthe best found:")
     show(best[1], evaluate(best[1], references, base)[1], references)
 

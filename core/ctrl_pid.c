@@ -62,17 +62,18 @@ static void step(void *ctx, const tb_state_t *state, const tb_setpoint_t *sp,
 
 void tb_pid_init(tb_pid_t *ctx, tb_controller_t *iface, const char *name)
 {
-    /* From an LQR design on the guessed plant in sim/plant.h, except the tilt
-     * rate gain: 3.0 shook on the robot at about 10 Hz and 1.5 did not. The
-     * speed gains were 0.9 and 0.4 with wheel speeds read 1.545 times low
-     * (an encoder count of 890 per turn, not 576); these are the same gains
-     * in true units, so the robot behaves as it did. A search on the
-     * identified plant (tools/gains.py; docs/simulation.md, "Choosing the
-     * gains") found nothing better that is not also closer to shaking. */
-    ctx->params[TB_PID_KP_TILT] = 27.0f;
-    ctx->params[TB_PID_KD_TILT] = 1.5f;
-    ctx->params[TB_PID_KP_VEL] = 0.9f / 1.545f;
-    ctx->params[TB_PID_KI_VEL] = 0.4f / 1.545f;
+    /* Designed for the robot with a phone on top (tools/gains.py on the
+     * identified plant with the phone added; docs/behaviour.md, #11): with
+     * the gains before, 27, 1.5, 0.583 and 0.259, the loaded model falls when
+     * driving, and the loaded robot rocked five times as much. On the
+     * unloaded model these rock about half as much as those did, but change
+     * the drive's sign more often, which is how the model shows shaking
+     * (docs/simulation.md, "Choosing the gains"). The tilt rate gain stays
+     * under 3.0, which shook on the robot at about 10 Hz. */
+    ctx->params[TB_PID_KP_TILT] = 42.319f;
+    ctx->params[TB_PID_KD_TILT] = 1.184f;
+    ctx->params[TB_PID_KP_VEL] = 0.636f;
+    ctx->params[TB_PID_KI_VEL] = 0.267f;
     ctx->params[TB_PID_KP_YAW] = 0.5f;
     ctx->params[TB_PID_KI_YAW] = 5.0f;
     ctx->params[TB_PID_INT_LIMIT] = 4.0f;

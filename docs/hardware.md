@@ -97,9 +97,11 @@ old figure, a factor of 1.56 against the expected 890 / 576 = 1.545.
 So every wheel angle, speed and distance read before then is 1.545 times
 low, including the logs in `data/` from 2026-11-16 to 2026-11-23 (their wheel
 columns are as recorded) and the gains tuned on them. The firmware now uses
-576, with the speed-loop gains (0.9 and 0.4 before, 0.583 and 0.259 now) and
+576, with the speed-loop gains (0.9 and 0.4 before, 0.583 and 0.259 after) and
 the default speed ramp (3 rad/s^2 before, 4.64 now) restated in true units,
 so the robot behaves as it did. The drive command now means what it says.
+The balance gains changed again later, for the robot with a phone on top
+(#21; [simulation.md](simulation.md#choosing-the-gains)).
 
 Not yet checked: the battery reading against a meter. The battery pin, divider
 ratio and ADC reference come from Elegoo's published source.
