@@ -529,17 +529,6 @@ static void idle_drive(rig_t *rig, double seconds, double *peak_volts, double *f
     *flips_per_s = flips / seconds;
 }
 
-/* The gains the robot ran when it shook at a tilt rate gain of 3.0 and not
- * at 1.5, before the defaults were designed for a phone on top (#21). */
-static void reference_gains(rig_t *rig)
-{
-    float *k = rig->ctrl[CTRL_PID].params;
-    k[TB_PID_KP_TILT] = 27.0f;
-    k[TB_PID_KD_TILT] = 1.5f;
-    k[TB_PID_KP_VEL] = 0.9f / 1.545f;
-    k[TB_PID_KI_VEL] = 0.4f / 1.545f;
-}
-
 /* The robot shook at a tilt rate gain of 3.0 and did not at 1.5. The model
  * has to show the same, or it cannot be used to choose that gain. In the
  * model the gear play makes the shake (sim/plant.h); it shakes at about the
@@ -554,7 +543,7 @@ static void test_shakes_at_the_higher_rate_gain_only(void)
 
     begin("shakes_at_the_higher_rate_gain_only");
     rig_init(&rig, 1.0);
-    reference_gains(&rig);
+    rig_reference_gains(&rig);
     rig.loop.limits.v_max = 6.0f; /* as on the robot */
     rig_run(&rig, 25.0, 0.0, 0.0);
     idle_drive(&rig, 10.0, &peak, &flips);
@@ -562,7 +551,7 @@ static void test_shakes_at_the_higher_rate_gain_only(void)
     CHECK(flips < 6.0);
 
     rig_init(&rig, 1.0);
-    reference_gains(&rig);
+    rig_reference_gains(&rig);
     rig.loop.limits.v_max = 6.0f;
     rig.ctrl[CTRL_PID].params[TB_PID_KD_TILT] = 3.0f;
     rig_run(&rig, 25.0, 0.0, 0.0);
@@ -571,7 +560,7 @@ static void test_shakes_at_the_higher_rate_gain_only(void)
 
     /* Without the play, it does not shake. */
     rig_init(&rig, 1.0);
-    reference_gains(&rig);
+    rig_reference_gains(&rig);
     rig.loop.limits.v_max = 6.0f;
     rig.plant.p.backlash = 0.0;
     rig.ctrl[CTRL_PID].params[TB_PID_KD_TILT] = 3.0f;

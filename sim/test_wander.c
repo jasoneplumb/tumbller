@@ -1185,12 +1185,19 @@ static void test_closed_loop_slowed(void)
 }
 
 /* The range sensor sees the wall coming: it slows, stops short of it, and
- * goes round the cycle without touching it. The stall detector stays on. */
-static void test_closed_loop_range_stop(void)
+ * goes round the cycle without touching it. The stall detector stays on.
+ * Run on the default gains and on the reference ones (rig_reference_gains):
+ * on those the wheels fall below the stall fraction as it slows, which is
+ * what shows the detector does not fire then; the defaults track the slowing
+ * more closely, and fall below it on some noise seeds only. */
+static void range_stop(bool reference)
 {
-    printf("closed_loop_range_stop\n");
+    printf("  %s gains\n", reference ? "reference" : "default");
     rig_t rig;
     rig_init(&rig, 0.0);
+    if (reference) {
+        rig_reference_gains(&rig);
+    }
     const double r = rig.plant.p.r_wheel;
     const double wall = 1.6; /* where the front meets it, in axle x */
     sonar_t sonar = {.face = 0.04, .reading = NO_RANGE, .until = 0};
@@ -1231,13 +1238,20 @@ static void test_closed_loop_range_stop(void)
     CHECK(w.bumps == 1 && w.range_bumps == 1 && w.stuck == 0);
     /* Slowing, the wheels fall below the stall fraction for longer than
      * stall_time, but the target is still falling. */
-    CHECK(under < (double)w.stall_fraction);
+    CHECK(!reference || under < (double)w.stall_fraction);
     CHECK(slowest > 0.45 && slowest < 0.55); /* slowed to about half */
     CHECK(closest > 0.05);                   /* never touched */
     CHECK(wall - rig.plant.s.x > closest + 0.13);
     CHECK(rig.loop.armed);
     CHECK(rig.max_tilt < 15.0 * DEG);
     CHECK((rig.plant.s.psi - psi_start) * (double)w.turn_goal > 0.0);
+}
+
+static void test_closed_loop_range_stop(void)
+{
+    printf("closed_loop_range_stop\n");
+    range_stop(false);
+    range_stop(true);
 }
 
 /* A post off the left front corner, which the ultrasonic misses: the left
@@ -1466,9 +1480,11 @@ static void test_closed_loop_pinned_backup(void)
     for (int k = 0; k < 2; k++) {
         /* Without the stuck detector the back-up runs to its time-out, the
          * integrator winds up to its limit and carries on into the settle
-         * and the turn. */
+         * and the turn. On the default gains it is 2.0 to 2.5 V by the end
+         * of the back-up (over 3 on the reference gains), and at the limit
+         * after. */
         const pinned_t before = run_pinned(false, holds[k]);
-        CHECK(before.integral > 3.0 && before.after > 3.9);
+        CHECK(before.integral > 1.5 && before.after > 3.9);
         CHECK(before.stuck_after < 0.0);
 
         /* With it, the back-up ends about stuck_time after the target ramps,
@@ -1476,7 +1492,7 @@ static void test_closed_loop_pinned_backup(void)
         const pinned_t after = run_pinned(true, holds[k]);
         CHECK(after.stuck_after > 0.9 && after.stuck_after < 1.3);
         CHECK(after.drive < 2.0);
-        CHECK(after.drive < before.drive - 0.5);
+        CHECK(after.drive < 0.7 * before.drive); /* 0.57 to 0.65 of it on the defaults */
         CHECK(after.integral < 1.0 && after.after < 1.0);
         CHECK(after.armed && after.set_off);
         CHECK(after.max_tilt < 20.0 * DEG);

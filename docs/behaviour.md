@@ -593,7 +593,7 @@ it has armed it does not stand up from within 30 degrees.
 - While it stands up it is armed but not upright: `d`, `x`, `f` and the
   button's wander and follow wait, the LEDs stay cyan and the saturation stop
   does not count. It prints `standing up`, then `stood up` or `stand-up failed`.
-- Once up, it moves about 8 cm (2.5 rad of wheel travel) away from the
+- Once up, it moves about 11 cm (3.5 rad of wheel travel) away from the
   stand, back after rising from a forward lean and forward after a backward
   one, and holds there. The speed target rises to 0.1 m/s and falls back
   within the `a` ramp, as a drive's does. Holding where it armed, right by
@@ -622,9 +622,11 @@ the limit, and is up in 0.03 s, 9 to 10 degrees past upright. The model's stand 
 along by the wheels; on the robot it may need more or less. To test the move
 off, the stand is then left where the body pushed it furthest, touching the
 body 15 cm above the axle (`rest_height`, a guess), and stays put from once the
-body draws back from it: from each of those rests, the robot ends 12 to 18 cm
+body draws back from it: from each of those rests, the robot ends 11 to 21 cm
 clear of it and does not touch it again. Holding where it armed instead, it
-ends 2 to 10 cm clear, the closest from backward rests. The IMU reads a
+ends 6 to 14 cm clear, the closest from backward rests. These are on the
+gains designed for a phone on top (#21), with the move lengthened from 2.5
+to 3.5 rad for them; on the gains before, the 2.5 rad move gave 11 to 18 cm. The IMU reads a
 lean about 1.17 times too large, so the 25 degree limit is about 21 degrees
 true. Most falls logged in `data/` came to rest at 58 to 72 degrees read,
 forward or back, on the ground, and in that pass nothing from 36 degrees up

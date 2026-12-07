@@ -128,9 +128,12 @@ typedef struct {
 #define TB_REST_TIME 1.0f
 #define TB_STANDUP_TIME 0.4f
 #define TB_STANDUP_V_MIN 6.0f
-/* About 8 cm, at about 0.1 m/s: on the robot a stand left in place was
- * bumped by every swing from the hold point it armed at. */
-#define TB_STANDUP_CLEAR 2.5f
+/* About 11 cm, at about 0.1 m/s: on the robot a stand left in place was
+ * bumped by every swing from the hold point it armed at. It was 2.5 rad,
+ * about 8 cm, until the default gains were designed for a phone on top
+ * (#21): on those the model came to rest 8 cm from a stand, under the 10 cm
+ * sim/test_standup.c asks for. */
+#define TB_STANDUP_CLEAR 3.5f
 #define TB_STANDUP_CLEAR_VEL 3.0f
 
 /* The trim limits the firmware uses (tested in sim/test_trim.c). */
