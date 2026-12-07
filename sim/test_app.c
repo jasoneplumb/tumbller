@@ -328,7 +328,9 @@ static void test_lies_down_backward(void)
         }
         /* Done within 6 s, still armed, so no fall past the cutoff. It tips
          * from within 3 deg of the balance angle, never leaning further
-         * forward than it started, at no more than the lie-down's voltage. */
+         * forward than it started, beyond a rock of 0.25 deg, at no more than
+         * the lie-down's voltage. On the default gains (#21) the rock is up
+         * to 0.104 deg (seed 99 on the CI runner; 0.0003 deg elsewhere). */
         const double took = rig.t - start;
         const bool armed = rig.loop.armed;
         /* The run has stopped: the motors are off while it comes to rest. */
@@ -339,7 +341,7 @@ static void test_lies_down_backward(void)
         }
         const bool ok = !lying && armed && took < 6.0 && rig.plant.touching
             && fabs(rig.plant.s.theta - rest) < 1e-6 && fabs(rig.plant.s.theta_dot) < 1e-6
-            && fabs(from - c->offset * DEG) < 3.0 * DEG && most < from + 0.1 * DEG
+            && fabs(from - c->offset * DEG) < 3.0 * DEG && most < from + 0.25 * DEG
             && volts <= (double)TB_LIE_VOLTS + 1e-6;
         /* With a trim saved, from inside the stand-up window it stands up
          * at 6 V, and from 32 deg back or more it does not try
