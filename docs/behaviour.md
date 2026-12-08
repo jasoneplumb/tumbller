@@ -117,6 +117,18 @@ Checked on the board on 2026-11-16:
   upright, the drive stayed under the limit (3.5 V) and nothing stopped it,
   as before #22. A run that ends on its time limit cuts the motors and drops
   the robot unless a hand is on it.
+- Distance on the floor, 2026-12-07 (#11). Pushed by hand with the motors
+  off, the encoders count every pulse but cannot tell a roll back from a
+  roll forward, so two 50 cm pushes logged 53 to 60 cm. Driven, the
+  direction is known: a 0.1 m/s, 3 s drive with no phone settled 29.8 cm
+  logged against 30 cm on the tape, after a peak 13 cm past. With the phone
+  mounted, three drives each way came to rest 24 to 29 cm along the tape,
+  1 to 6 cm short of the 30 cm hold point, after going 2 to 12 cm past
+  where they ended. The logged distance matched the tape within 0.5 cm in
+  two runs and read up to 6.5 cm long in two others. The move off a bench
+  leg had also stopped short of its 3.5 rad target. A speed-loop integral
+  of about 0.5 V for a 6 cm error, near the wheels' starting voltage, is one
+  suspect; the trim tracking while the target is zero is another.
 
 Driving and turning on the ground, checked on 2026-11-17 and 2026-11-23 at a
 6 V limit (logs in `data/`). Speeds and distances are in true units, 1.545
