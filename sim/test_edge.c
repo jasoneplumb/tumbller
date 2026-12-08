@@ -45,12 +45,13 @@ static int clean(int n, uint32_t spacing, uint32_t start)
     return count(1, start, at, n);
 }
 
-/* Every real edge counts, from the fastest wheel (about 28 rad/s: one edge
- * per 390 us) down to a crawl, the first one included. */
+/* Every real edge counts, from the fastest wheel (about 33 rad/s free on a
+ * full pack: one edge per 330 us; core/edge.h) down to a crawl, the first
+ * one included. */
 static void test_clean_edges_all_count(void)
 {
     printf("clean_edges_all_count\n");
-    CHECK(clean(2000, 390, 0) == 2000);
+    CHECK(clean(2000, 330, 0) == 2000);
     CHECK(clean(2000, TB_EDGE_MIN_US, 0) == 2000);
     CHECK(clean(100, 100000, 0) == 100);
     CHECK(clean(3, 1, 0) == 1); /* closer than any wheel: only the first */
@@ -60,7 +61,7 @@ static void test_clean_edges_all_count(void)
 static void test_counts_across_the_clock_wrap(void)
 {
     printf("counts_across_the_clock_wrap\n");
-    CHECK(clean(2000, 390, 0xFFFFFFFFUL - 100000UL) == 2000);
+    CHECK(clean(2000, 330, 0xFFFFFFFFUL - 100000UL) == 2000);
 }
 
 /* A burst of ringing with the wheel still: `changes` changes `gap` us apart.

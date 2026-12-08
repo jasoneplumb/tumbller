@@ -5,9 +5,10 @@
  * sign several times a second, read the robot as travelling when it was not.
  *
  * An edge counts only if the line reads a different level from the last edge
- * that counted, and at least TB_EDGE_MIN_US after it. The fastest wheel,
- * about 28 rad/s, gives an edge every 390 us (576 per turn), so no real edge
- * is that close. A burst of ringing counts at most once: the first edge that
+ * that counted, and at least TB_EDGE_MIN_US after it. No real edge is that
+ * close: free-running on a full pack, a wheel turns at most about
+ * 8.4 V / 0.257 V s/rad (motor_k, measured: sim/plant.h) = 33 rad/s, an edge
+ * every 330 us at 576 per turn, 2.2 times the window. A burst of ringing counts at most once: the first edge that
  * reads a changed level. The count follows the line's level, so an edge
  * counted in error is taken back by the real edge after it, which then reads
  * the level already held and does not count.
