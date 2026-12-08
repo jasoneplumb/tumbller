@@ -6,4 +6,6 @@ Open [the route preview](route-preview.svg) in a browser for a plan view. It use
 
 The map JSON provides reviewed geometry, the virtual doorway closure, the reference loops in each direction, and an example of a box appearing after the scan. The dashed section in the second panel is the 2.30 m nominal arc bypassed by the detour. The numerical routes illustrate geometry and progress checks. Corner smoothing, actual footprint, tracking uncertainty, LiDAR coverage, and stopping clearance must be validated before physical runs.
 
+[replay-scenarios.json](replay-scenarios.json) holds synthetic things in the way for the [detour replay](../map-and-route.md#the-detour-replay), with made-up clearance values.
+
 The fixture is synthetic and contains no household geometry or textures.

@@ -1,0 +1,60 @@
+{
+  "description": "Synthetic things in the way that the map does not have, for tools/replay.py. The footprint radius and error allowance are made up; with the default 0.15 m standoff they give the fixture's 0.45 m offset.",
+  "map": "single-room-map.json",
+  "footprint_radius_m": 0.2,
+  "error_allowance_m": 0.1,
+  "scenarios": {
+    "clear": {
+      "about": "Nothing in the way."
+    },
+    "obstruction": {
+      "about": "The fixture's box on the south wall, with room to go round it.",
+      "obstacles_xy_m": [
+        [[1.7, 0.16], [2.6, 0.16], [2.6, 0.85], [1.7, 0.85]]
+      ]
+    },
+    "near-start-ccw": {
+      "about": "A small box on the last stretch of the counterclockwise lap.",
+      "obstacles_xy_m": [
+        [[0.3, 2.2], [0.55, 2.2], [0.55, 2.35], [0.3, 2.35]]
+      ]
+    },
+    "near-start-cw": {
+      "about": "A small box on the last stretch of the clockwise lap.",
+      "obstacles_xy_m": [
+        [[0.3, 0.75], [0.55, 0.75], [0.55, 0.9], [0.3, 0.9]]
+      ]
+    },
+    "blockage": {
+      "about": "A barrier from one side of the room to the other.",
+      "obstacles_xy_m": [
+        [[2.3, 0.0], [2.5, 0.0], [2.5, 4.0], [2.3, 4.0]]
+      ]
+    },
+    "cul-de-sac-ccw": {
+      "about": "The box, and walls that make the room beside it a dead end, met counterclockwise.",
+      "obstacles_xy_m": [
+        [[1.7, 0.16], [2.6, 0.16], [2.6, 0.85], [1.7, 0.85]],
+        [[2.4, 0.85], [2.6, 0.85], [2.6, 2.1], [2.4, 2.1]],
+        [[0.0, 2.1], [2.6, 2.1], [2.6, 2.3], [0.0, 2.3]]
+      ]
+    },
+    "cul-de-sac-cw": {
+      "about": "The same dead end, met clockwise.",
+      "obstacles_xy_m": [
+        [[1.7, 0.16], [2.6, 0.16], [2.6, 0.85], [1.7, 0.85]],
+        [[1.7, 0.85], [1.9, 0.85], [1.9, 2.1], [1.7, 2.1]],
+        [[1.7, 2.1], [5.0, 2.1], [5.0, 2.3], [1.7, 2.3]]
+      ]
+    },
+    "occluded": {
+      "about": "The box, with no usable depth return from the room beside it.",
+      "obstacles_xy_m": [
+        [[1.7, 0.16], [2.6, 0.16], [2.6, 0.85], [1.7, 0.85]]
+      ],
+      "unseen_xy_m": [
+        [[0.9, 0.85], [4.1, 0.85], [4.1, 3.2], [0.9, 3.2]]
+      ]
+    }
+  }
+}

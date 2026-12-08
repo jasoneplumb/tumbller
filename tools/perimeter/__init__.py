@@ -1,5 +1,5 @@
-"""Perimeter navigation on the Mac (docs/perimeter/). So far: the map importer
-and the route planner.
+"""Perimeter navigation on the Mac (docs/perimeter/). So far, offline only: the
+map importer, the route planner and a 2D detour replay.
 
     scene = load_scene(path)               # folder, .gltf, .glb or ZIP
     room = survey(scene, Frame())          # floor, walls, in the map frame
@@ -18,9 +18,13 @@ and the route planner.
     progress = Progress(route)
     progress.update(position_xy, yaw)        # arc length; progress.complete
 
+    result = replay.run(room_map, route, obstacles, unseen)  # perimeter.replay
+    result.outcome, result.cause, result.bypassed, result.trace
+
 Failures raise GltfError, SurveyError, MapError or RouteError. Plane geometry
-helpers are in `perimeter.geometry`. The command lines are tools/mapimport.py
-and tools/routeplan.py.
+helpers are in `perimeter.geometry`. The replay uses `perimeter.occupancy` (the
+grid and sensor) and `perimeter.detour` (the search). The command lines are
+tools/mapimport.py, tools/routeplan.py and tools/replay.py.
 """
 
 from .gltf import GltfError, Part, Scene, load as load_scene

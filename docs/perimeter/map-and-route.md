@@ -83,6 +83,25 @@ Fuse fresh phone depth into a small XY occupancy grid, with a 0.05 m candidate c
 4. Follow the detour with the normal freshness, clearance, and braking checks still active. Rejoin after matching the planned direction at the selected point. Report both bypassed arc length and total wall coverage.
 5. Stay stopped and report the cause if the system cannot verify a route, tracking or communication becomes stale, a hazard or unknown region blocks the bypass, or the detour exceeds its configured search window. When observations show a moving obstruction or a person or pet enters the area, hold position and wait for the area to clear. Resume only from valid pose with a safe forward plan. A timeout can request operator help.
 
+## The detour replay
+
+`tools/replay.py` runs one lap in 2D on the synthetic room, with things in the way that the map does not have, and writes the trace. No robot or phone is involved.
+
+```sh
+tools/replay.py obstruction --direction cw --svg trace.svg --json trace.json
+```
+
+The scenarios (`clear`, `obstruction`, `near-start-ccw`, `near-start-cw`, `blockage`, `cul-de-sac-ccw`, `cul-de-sac-cw`, `occluded`) are in [fixtures/replay-scenarios.json](fixtures/replay-scenarios.json). Exit status 0 means the lap completed, 2 that the robot stayed stopped.
+
+- A 5 cm grid holds occupied, observed-free and unknown cells, fed by a simulated forward depth sensor (4 m, 90°, hidden behind whatever it hits). Cells older than 30 s are unknown.
+- The robot follows the loop at up to 0.10 m/s and 0.8 rad/s. It stops for anything occupied within 0.6 m along the loop, or unknown space in the part of that corridor it faces. It looks around only if the turn is verified clear.
+- The search is an A* over position and heading, with forward steps, forward arcs and turns in place. Live occupied and unknown cells are inflated by the footprint radius and error allowance (plus up to a cell diagonal); walls, static obstacles and exclusions keep the loop's full offset, standoff included. The rejoin is at most 3 m of loop ahead, never past the end of the lap, on a path of at most 5 m.
+- **Looking from more than one place.** A box across the loop hides the loop behind it, so no rejoin there can be verified from where the robot stopped. When the search fails, the robot may drive up to 3 times along the verified start of a hoped-for way round and look again. These moves cross only observed-free cells and do not advance the lap. `--max-looks 0` holds position instead, and the `obstruction` scenario then stays stopped.
+- A stop names its cause: `blocked` (nothing within the search window, even if unseen space were clear), `unverified` (a way round may exist but has not been seen) or `search window exceeded` (the state limit). Lap progress is unchanged.
+- The report gives the arc bypassed and the wall passed by the parts of the loop that were driven.
+
+Limits: the robot is kinematic, with exact pose and instant stops. Balance, overshoot, latency, tracking error, moving obstacles, the ultrasonic and IR vetoes and waiting for an area to clear are not modelled. The sensor values, braking distance, age limit and clearances are made up. A detour whose turn at the stop is unverified, such as one needed right at the start, is not attempted.
+
 ## Geometry and navigation tests
 
 | Case | Expected result |

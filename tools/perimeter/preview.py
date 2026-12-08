@@ -76,6 +76,35 @@ def svg(room, shell, obstacles=(), exclusions=(), doorways=(), start=None, yaw=N
     return canvas.svg()
 
 
+def replay_svg(room_map, route, result, obstacles=(), unseen=()):
+    """The map and loop (dotted), what the map does not have (orange), areas
+    with no depth return (grey), the path driven, and where it ended."""
+    canvas = _Canvas(room_map.shell)
+    canvas.polygon(room_map.floor, 'fill="#e9eeeb"')
+    for area in unseen:
+        canvas.polygon(area, 'fill="#999" fill-opacity="0.35"')
+    canvas.polygon(room_map.shell, 'fill="none" stroke="#263c42" stroke-width="4"')
+    canvas.obstructions(room_map.obstacles, room_map.exclusions, room_map.doorways)
+    for p in obstacles:
+        canvas.polygon(p, 'fill="#e9a35b" stroke="#95511c"')
+    canvas.polygon(route.points, 'fill="none" stroke="#135f8c" stroke-dasharray="3 6"')
+    for a, b in route.segments:
+        if math.dist(a, b) >= 0.4:
+            canvas.arrow(a, b, "#135f8c")
+    canvas.line([(x, y) for _, x, y, _, _, _ in result.trace],
+                'stroke="#1f7a4d" stroke-width="3"')
+    canvas.dot(route.points[0], 'fill="#fff" stroke="#135f8c" stroke-width="3"')
+    end = result.trace[-1]
+    canvas.dot((end[1], end[2]), 'fill="%s"' % ("#1f7a4d" if result.cause is None
+                                                else "#c0392b"))
+    canvas.text(1, "%s %s: %s" % (result.direction, result.outcome,
+                                  result.cause or "one lap"))
+    canvas.text(2, "progress %.2f of %.2f m, %.2f m bypassed; wall %.2f of %.2f m"
+                % (result.arc_m, result.length_m, result.bypassed_m,
+                   result.wall_covered_m, result.wall_m))
+    return canvas.svg()
+
+
 def route_svg(room_map, route):
     """The map with the loop (arrows show `route.direction`), the footprint at
     the start, the line a bypass leaves (dashed) and unreached wall (red)."""

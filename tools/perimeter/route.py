@@ -170,7 +170,7 @@ def map_digest(room_map):
 
 # --- Checks -----------------------------------------------------------------
 
-def _areas(room_map):
+def areas(room_map):
     """The polygons the axle centre stays inside."""
     if room_map.shell == room_map.floor:
         return [room_map.floor]
@@ -186,12 +186,13 @@ def _closures(room_map):
                        for p in (a, geometry.midpoint(a, b), b))]
 
 
-def _walls(room_map):
-    sides = [side for area in _areas(room_map) for side in geometry.edges(area)]
+def walls(room_map):
+    """The wall segments, doorway closures included."""
+    sides = [side for area in areas(room_map) for side in geometry.edges(area)]
     return sides + _closures(room_map)
 
 
-def _blocks(room_map):
+def blocks(room_map):
     """[(name, polygon)] of what the wall-following line may have to go round."""
     return ([("obstacle %d" % i, p) for i, p in enumerate(room_map.obstacles)]
             + [("exclusion %d" % i, p) for i, p in enumerate(room_map.exclusions)])
@@ -202,17 +203,17 @@ def check_loop(room_map, points, offset):
     loop, closure included. Raises RouteError for a segment that is closer than
     `offset`, leaves the floor or enters an obstruction. This does not rely on
     how the loop was built."""
-    walls = _walls(room_map)
-    blocks = _blocks(room_map)
+    sides = walls(room_map)
+    obstructions = blocks(room_map)
     nearest_wall, nearest_block = math.inf, math.inf
     for a, b in geometry.edges(list(points)):
-        wall = min(geometry.segment_gap(a, b, c, d) for c, d in walls)
-        block = min((geometry.segment_gap(a, b, c, d) for _, polygon in blocks
+        wall = min(geometry.segment_gap(a, b, c, d) for c, d in sides)
+        block = min((geometry.segment_gap(a, b, c, d) for _, polygon in obstructions
                      for c, d in geometry.edges(polygon)), default=math.inf)
         middle = geometry.midpoint(a, b)
         if (min(wall, block) < offset - CLEARANCE_TOLERANCE_M
-                or not all(geometry.inside(middle, area) for area in _areas(room_map))
-                or any(geometry.inside(middle, polygon) for _, polygon in blocks)):
+                or not all(geometry.inside(middle, area) for area in areas(room_map))
+                or any(geometry.inside(middle, polygon) for _, polygon in obstructions)):
             raise RouteError("segment (%.3f, %.3f) to (%.3f, %.3f) is not clear"
                              % (tuple(a) + tuple(b)))
         nearest_wall, nearest_block = min(nearest_wall, wall), min(nearest_block, block)
@@ -232,7 +233,7 @@ def _arc_of(loop, p):
 
 
 def _nearest_wall(room_map, p):
-    return min((geometry.closest_on_segment(p, a, b) for a, b in _walls(room_map)),
+    return min((geometry.closest_on_segment(p, a, b) for a, b in walls(room_map)),
                key=lambda q: math.dist(p, q))
 
 
@@ -277,7 +278,7 @@ def _bypasses(room_map, nominal, loop, offset):
     for first, count in _runs(flags):
         run = [pieces[(first + i) % len(pieces)] for i in range(count)]
         leave, rejoin = run[0][0], run[-1][1]
-        causes = tuple(name for name, polygon in _blocks(room_map)
+        causes = tuple(name for name, polygon in blocks(room_map)
                        if any(geometry.segment_gap(a, b, c, d) <= reach
                               or geometry.inside(a, polygon)
                               for a, b in run for c, d in geometry.edges(polygon)))
@@ -302,11 +303,11 @@ def _wall_samples(floor):
             yield (a[0] + t * ux, a[1] + t * uy), (-uy, ux), length / count
 
 
-def _reached(loop, sample, normal, offset):
-    """The loop passes this wall point on its room side, no farther than it is
-    from the corner of a square room."""
+def _reached(sides, sample, normal, offset):
+    """One of the driven segments passes this wall point on its room side, no
+    farther than a loop is from the corner of a square room."""
     reach = offset * math.sqrt(2) + WALL_REACH_TOLERANCE_M
-    for a, b in geometry.edges(loop):
+    for a, b in sides:
         q = geometry.closest_on_segment(sample, a, b)
         if (math.dist(sample, q) <= reach
                 and (q[0] - sample[0]) * normal[0] + (q[1] - sample[1]) * normal[1]
@@ -315,9 +316,17 @@ def _reached(loop, sample, normal, offset):
     return False
 
 
+def wall_coverage(floor, sides, offset):
+    """(wall reached by the driven segments, all wall), in metres."""
+    samples = list(_wall_samples(floor))
+    return (sum(step for p, n, step in samples if _reached(sides, p, n, offset)),
+            sum(step for _, _, step in samples))
+
+
 def _uncovered(floor, nominal, offset):
     samples = list(_wall_samples(floor))
-    flags = [not _reached(nominal, p, n, offset) for p, n, _ in samples]
+    sides = list(geometry.edges(nominal))
+    flags = [not _reached(sides, p, n, offset) for p, n, _ in samples]
     result = []
     for first, count in _runs(flags):
         run = [samples[(first + i) % len(samples)] for i in range(count)]
@@ -332,7 +341,7 @@ def _uncovered(floor, nominal, offset):
 
 def _outer_loops(room_map, holes, offset):
     try:
-        loops = freespace.free_loops(_areas(room_map), holes, _closures(room_map), offset)
+        loops = freespace.free_loops(areas(room_map), holes, _closures(room_map), offset)
     except ValueError as error:
         raise RouteError(str(error))
     return [loop for loop in loops if geometry.signed_area(loop) > 0]
@@ -378,11 +387,9 @@ def plan(room_map, clearance, start_run_m=START_RUN_M):
                if geometry.contains(ring, on_loop, _ON_LOOP)]
     if len(nominal) != 1:
         raise RouteError("the loop has no single wall-following line to compare with")
-    samples = list(_wall_samples(room_map.floor))
+    covered, wall = wall_coverage(room_map.floor, list(geometry.edges(list(points))), offset)
     return Route(
         room_map.map_id, map_digest(room_map), clearance, "ccw", points,
         min_wall, min_block,
         _bypasses(room_map, nominal[0], list(points), offset),
-        _uncovered(room_map.floor, nominal[0], offset),
-        sum(step for _, _, step in samples),
-        sum(step for p, n, step in samples if _reached(list(points), p, n, offset)))
+        _uncovered(room_map.floor, nominal[0], offset), wall, covered)

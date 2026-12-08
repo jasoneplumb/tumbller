@@ -2,7 +2,8 @@
 
 Only the loop from the progress already made to a short way ahead is searched,
 so the start, a parallel wall or a later segment cannot take the lap forward.
-Progress never goes back.
+Progress never goes back. The one larger step is `rejoin`, at the end of a
+verified detour, which records the arc it passed over.
 """
 
 import math
@@ -28,6 +29,35 @@ class Progress:
         self.arc_m = 0.0
         self.on_route = True
         self.complete = False
+        self.bypassed = []  # [(from arc, to arc)] passed over by detours
+
+    def pose_at(self, arc):
+        """((x, y), yaw) of the loop at this arc length; at a corner, with the
+        heading that leaves it. The end of the loop is the start pose."""
+        if arc >= self.length_m - 1e-9:
+            return self.route.points[0], self.route.headings[0]
+        along = 0.0
+        for (a, b), yaw in zip(self.route.segments, self.route.headings):
+            length = math.dist(a, b)
+            if arc < along + length - 1e-9:
+                t = max(arc - along, 0.0) / length
+                return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t), yaw
+            along += length
+        return self.route.points[0], self.route.headings[0]
+
+    def rejoin(self, arc, position, yaw):
+        """Take the lap forward to `arc` after a detour. Raises ValueError, and
+        changes nothing, unless `arc` is ahead on this lap and the axle is at
+        that point of the loop heading along it."""
+        if not self.arc_m < arc <= self.length_m + 1e-9:
+            raise ValueError("a rejoin must be ahead on the current lap")
+        point, heading = self.pose_at(arc)
+        if (math.dist(position, point) > self.cross_track_m
+                or abs(math.remainder(yaw - heading, 2 * math.pi)) > self.finish_heading_rad):
+            raise ValueError("the pose does not match the loop at the rejoin point")
+        self.bypassed.append((self.arc_m, min(arc, self.length_m)))
+        self.arc_m = min(arc, self.length_m)
+        self.on_route = True
 
     def update(self, position, yaw=None):
         """The arc length reached with the axle at `position`. `complete` is set
