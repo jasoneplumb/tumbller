@@ -224,3 +224,24 @@ limit on all six plants. The robot showed no shake on them loaded. An
 unloaded hold on the robot will show whether the model's shake is
 pessimistic here too; if it does shake, set the reference gains with `p`
 (`p 0 27000`, `p 1 1500`, `p 2 583`, `p 3 259`) for runs without the phone.
+
+`tools/gains.py --phone` runs the same scenarios on the plant with the phone
+added (`build/simulate phone_h=0.24`, `plant_add_phone` in `sim/plant.h`):
+the variants above with the phone, the centre of mass's replaced by the phone
+1 cm higher and 2 cm lower, each scored against the reference gains on the
+unloaded plant. The defaults came from a search on that plant run before the
+mode was in the tool, and the mode does not reproduce its variant set
+exactly. It gives:
+
+| Gains, with the phone | Result |
+| --- | --- |
+| Reference | fall or lose the held speed on all seven variants |
+| Defaults | 5.5 to 6.0 on six variants; 7.25 with the resistance x0.7, from a slower settle after the tap |
+
+    tools/gains.py score --phone                 # the defaults, loaded
+    tools/gains.py design --phone --starts 3
+
+`sim/test_balance.c`'s `default_gains_shake` holds the defaults to the model's
+shake: under 6 sign changes a second with the phone, the limit the reference
+gains are held to, and under 9 without it, short of the rate the shaking gain
+gives. The model gives 3.1 to 5.2 and 5.6 to 7.2.

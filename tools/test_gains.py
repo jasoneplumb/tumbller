@@ -68,6 +68,25 @@ class Ranges(unittest.TestCase):
                 low, high = gains.RANGES[name]
                 self.assertTrue(low <= value <= high, name)
 
+    def test_the_phone_height_matches_the_plant(self):
+        """PHONE_HEIGHT is sim/plant.h's, which the C tests use."""
+        source = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                              "sim", "plant.h")
+        with open(source) as handle:
+            found = re.search(r"#define PHONE_HEIGHT ([0-9.]+)", handle.read())
+        self.assertIsNotNone(found)
+        self.assertAlmostEqual(float(found.group(1)), gains.PHONE_HEIGHT, places=6)
+
+    def test_phone_variants_keep_the_phone(self):
+        base = {"phone_h": gains.PHONE_HEIGHT, "motor_r": 7.8, "delay_steps": 1.0,
+                "backlash": 0.031}
+        for label, change in gains.PHONE_VARIANTS.items():
+            params = gains.variant_params(change, base)
+            self.assertGreater(params["phone_h"], 0.2, label)
+        self.assertAlmostEqual(
+            gains.variant_params(gains.PHONE_VARIANTS["phone 2 cm lower"], base)["phone_h"], 0.22)
+        self.assertNotIn("phone_h", gains.variant_params({}, {"phone_h": 0.0}))
+
     def test_the_defaults_match_the_firmware(self):
         """DEFAULT is what core/ctrl_pid.c sets, so `score` scores the robot."""
         source = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),

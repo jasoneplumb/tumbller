@@ -569,6 +569,32 @@ static void test_shakes_at_the_higher_rate_gain_only(void)
     CHECK(flips < 6.0);
 }
 
+/* The defaults (#21), measured as above. With the phone on top they are
+ * held to the rate the reference gains, which did not shake, are held to.
+ * Without it the model puts them at 5.6 to 7.2 sign changes a second, past
+ * that but short of the 9 the robot's shaking gain gives: an unloaded hold on
+ * the robot is what will tell which side of that they fall. */
+static void test_default_gains_shake(void)
+{
+    begin("default_gains_shake");
+    for (int phone = 0; phone <= 1; phone++) {
+        rig_t rig;
+        double peak, flips;
+        rig_init(&rig, 1.0);
+        if (phone) {
+            plant_add_phone(&rig.plant.p, PHONE_HEIGHT);
+        }
+        rig.loop.limits.v_max = 6.0f;
+        rig_run(&rig, 25.0, 0.0, 0.0);
+        idle_drive(&rig, 10.0, &peak, &flips);
+        printf("  %s: up to %.2f V, %.1f sign changes a second\n",
+               phone ? "with the phone" : "without it", peak, flips);
+        CHECK(rig.loop.armed);
+        CHECK(peak < 2.0);
+        CHECK(flips < (phone ? 6.0 : 9.0));
+    }
+}
+
 static void test_wheel_direction_rules(void)
 {
     tb_wheel_t wheel;
@@ -718,6 +744,7 @@ int main(int argc, char **argv)
     test_disarms_on_corrupt_sample();
     test_integrators_off_without_a_limit();
     test_shakes_at_the_higher_rate_gain_only();
+    test_default_gains_shake();
     test_wheel_direction_rules();
     test_switches_controller_while_balancing();
     test_refuses_unsafe_or_invalid_switch();

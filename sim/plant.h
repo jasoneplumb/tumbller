@@ -153,14 +153,15 @@ static inline void plant_init(plant_t *pl, double tilt0)
 #define PHONE_HEIGHT 0.24  /* m, axle to the phone's centre */
 #define PHONE_LENGTH 0.147 /* m, its long side, standing */
 
-/* Adds the phone to the body: its mass, the centre of mass between the two,
+/* Adds the phone to the body, its centre `height` above the axle
+ * (PHONE_HEIGHT as fitted): its mass, the centre of mass between the two,
  * and the pitch inertia about that centre by the parallel-axis rule, with
  * the phone's own as a uniform rod. */
-static inline void plant_add_phone(plant_params_t *p)
+static inline void plant_add_phone(plant_params_t *p, double height)
 {
     const double m = p->m_body + PHONE_MASS;
-    const double l = (p->m_body * p->l_com + PHONE_MASS * PHONE_HEIGHT) / m;
-    const double body = p->l_com - l, phone = PHONE_HEIGHT - l;
+    const double l = (p->m_body * p->l_com + PHONE_MASS * height) / m;
+    const double body = p->l_com - l, phone = height - l;
 
     p->i_body += p->m_body * body * body + PHONE_MASS * phone * phone
                  + PHONE_MASS * PHONE_LENGTH * PHONE_LENGTH / 12.0;

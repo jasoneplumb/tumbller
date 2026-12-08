@@ -254,7 +254,7 @@ typedef struct {
 static void world_init(world_t *w)
 {
     rig_init(&w->rig, 0.0);
-    plant_add_phone(&w->rig.plant.p); /* as the default gains expect (#21) */
+    plant_add_phone(&w->rig.plant.p, PHONE_HEIGHT); /* as the default gains expect (#21) */
     for (int i = 0; i < 400; i++) { /* stand for 2 s */
         rig_step(&w->rig, 0.0, 0.0);
     }

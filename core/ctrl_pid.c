@@ -62,8 +62,9 @@ static void step(void *ctx, const tb_state_t *state, const tb_setpoint_t *sp,
 
 void tb_pid_init(tb_pid_t *ctx, tb_controller_t *iface, const char *name)
 {
-    /* Designed for the robot with a phone on top (tools/gains.py on the
-     * identified plant with the phone added; docs/behaviour.md, #11): with
+    /* Designed for the robot with a phone on top (#11, docs/behaviour.md),
+     * by a search on the identified plant with the phone added; `tools/
+     * gains.py score --phone` checks them there (docs/simulation.md). With
      * the gains before, 27, 1.5, 0.583 and 0.259, the loaded model falls when
      * driving, and the loaded robot rocked five times as much. On the
      * unloaded model these rock about half as much as those did, but change

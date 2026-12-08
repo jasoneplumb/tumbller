@@ -82,7 +82,7 @@ static void test_closed_loop_loss_ends_wander(void)
     rig_init(&rig, 0.0);
     /* As the default gains expect (#21). Without the phone they let it creep
      * about 10 cm in the last second after the loss. */
-    plant_add_phone(&rig.plant.p);
+    plant_add_phone(&rig.plant.p, PHONE_HEIGHT);
     const double r = rig.plant.p.r_wheel;
     tb_wander_t w;
     tb_setpoint_t sp = {0};
