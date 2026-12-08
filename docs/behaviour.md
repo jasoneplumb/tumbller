@@ -102,6 +102,21 @@ Checked on the board on 2026-11-16:
   degree of tilt. A 0.5 rad/s left turn started 4 s after a reverse drive
   peaked at 1.26 rad/s and touched the 6 V limit. The same turn from rest
   did not, so leave the robot to settle between a straight drive and a turn.
+- The defaults from #22 on the robot, 2026-12-07 (#11), with no phone, over
+  Bluetooth at 5 reports a second (logs `newfw-` in `data/README.md`; the
+  `oldfw-` ones that day ran the firmware before). Held hands-off, it rocked
+  0.39 to 0.59 degrees of tilt SD with a 0.43 to 0.50 V median drive and
+  peaks of 1.1 V, near the 2026-12-05 baseline, and the operator saw and heard
+  no shake. From a bench leg it stood up and moved off to 12 cm from it,
+  measured, past the 10 cm the model is held to; the encoders, though, logged
+  only about 0.4 rad (1.3 cm) of wheel travel against about 8 cm, not yet
+  explained. Lifted and swung about 20 to 30 degrees either way at about
+  2 Hz, the drive reached the limit and dipped off it between swings, and the
+  saturation stop fired 1.8 s after the swinging began. Held at the balance
+  angle it gives no drive, so there is nothing to stop; swung gently near
+  upright, the drive stayed under the limit (3.5 V) and nothing stopped it,
+  as before #22. A run that ends on its time limit cuts the motors and drops
+  the robot unless a hand is on it.
 
 Driving and turning on the ground, checked on 2026-11-17 and 2026-11-23 at a
 6 V limit (logs in `data/`). Speeds and distances are in true units, 1.545
