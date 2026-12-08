@@ -262,3 +262,10 @@ Distance checks for #11, 2026-12-07, on `mainline` `10c897d`: over Bluetooth at 
 | `drive-tape-phone-ble-2026-12-07.csv` | Phone mounted, forward at 8 s and back at 20 s. Battery 7.958-8.126 V. Forward 29 cm on the tape (32.8 logged), peak 42.3; back 26 cm (27.1 logged), 12 cm past. |
 | `drive-tape-phone-ble-2026-12-07-run2.csv` | The same. Battery 7.965-8.088 V. Forward 24 cm (23.7 logged), back 24 cm (24.5 logged): about 6 cm short of the hold point both ways, overshoot about 2 cm. |
 | `drive-tape-phone-ble-2026-12-07-run3.csv` | The same. Battery 7.858-8.088 V. Forward 28 cm (34.5 logged), back 27 cm (31.2 logged), overshoot 2-4 cm. Ended on the saturation stop as the operator took hold. |
+
+The encoder fault behind #25, 2026-12-07, on `mainline` `10c897d`, with the phone's Bluetooth off. The account is in [docs/hardware.md](../docs/hardware.md#spurious-edges-at-motor-switching).
+
+| File | What it is |
+| --- | --- |
+| `drive-peak-rest-phone-ble-2026-12-07.csv` | Phone mounted, `b 30`, `d 100 0 3000` at 8 s; the operator marked the furthest point (37 cm) and the rest point (21 cm) on the tape. Measured from where it armed, the log gives about 56 and 28.8 cm, and 3.7 rad (about 12 cm) counted before the drive with no movement seen. |
+| `stalled-wheels-usb-2026-12-07.csv` | On its back, both wheels gripped still, over USB at 9600: `m 1000 1000 1000` at 1 s, `m 2000 2000 500` at 3.5 s. 0.23 rad counted on the left and 0.65 rad on the right, nearly all at the switching. |

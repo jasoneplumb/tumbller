@@ -1,8 +1,11 @@
 /*
  * Wheel encoder edge counters. Left is on D2 (INT0), right on D4 (PCINT20).
- * Both edges of each hall pulse are counted.
+ * Both edges of each hall pulse are counted, through the glitch filter in
+ * core/edge.h: motor switching rings these lines (#25).
  */
 #include "hal.h"
+
+#include "../core/edge.h"
 
 #include <avr/interrupt.h>
 #include <avr/io.h>
@@ -12,11 +15,16 @@
 #define RIGHT_BIT PD4
 
 static volatile uint16_t left_edges, right_edges;
+static tb_edge_t left_filter, right_filter; /* used only in the interrupts */
 
 void encoder_init(void)
 {
     DDRD &= (uint8_t)~(_BV(LEFT_BIT) | _BV(RIGHT_BIT));
     PORTD |= _BV(LEFT_BIT) | _BV(RIGHT_BIT); /* pull-ups, harmless if driven */
+
+    const uint32_t now = tick_now();
+    tb_edge_init(&left_filter, (PIND & _BV(LEFT_BIT)) != 0, now);
+    tb_edge_init(&right_filter, (PIND & _BV(RIGHT_BIT)) != 0, now);
 
     EICRA = _BV(ISC00); /* INT0 on any edge */
     EIMSK = _BV(INT0);
@@ -37,12 +45,21 @@ void encoder_take(uint16_t *left, uint16_t *right)
     }
 }
 
+/* One copy for both interrupts, to save flash. */
+static __attribute__((noinline)) void edge(tb_edge_t *filter, uint8_t bit,
+                                           volatile uint16_t *edges)
+{
+    if (tb_edge_accept(filter, (PIND & bit) != 0, tick_now())) {
+        (*edges)++;
+    }
+}
+
 ISR(INT0_vect)
 {
-    left_edges++;
+    edge(&left_filter, _BV(LEFT_BIT), &left_edges);
 }
 
 ISR(PCINT2_vect)
 {
-    right_edges++;
+    edge(&right_filter, _BV(RIGHT_BIT), &right_edges);
 }

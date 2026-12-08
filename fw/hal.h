@@ -124,7 +124,8 @@ bool imu_read(imu_raw_t *out);
 
 /* ---- Wheel encoders -----------------------------------------------------
  * One hall channel per wheel, so only the edge count is known. Direction has
- * to be inferred by the caller. One revolution is 576 edges: the right wheel
+ * to be inferred by the caller. Motor switching rings these lines; edges
+ * pass a glitch filter (core/edge.h, #25). One revolution is 576 edges: the right wheel
  * gave 2881 for 5 turns by hand (core/robot.h). */
 void encoder_init(void);
 /* Edges on each wheel since the last call. */
