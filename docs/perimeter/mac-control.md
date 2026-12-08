@@ -15,7 +15,7 @@ Project progress onto a local window around the last accepted route position and
 | Prepare | Validate map, chosen direction, start, mount calibration, phone session, and current robot state. Reject unexpected active modes. No travel. |
 | Ready | Balance, confirm upright/armed and current clearance, then require an explicit start on the Mac. |
 | Track | Follow the directed loop with short drive commands. Enter Hold on an obstruction and Fault on an invalid motion input. |
-| Hold / detour | Request zero setpoints and confirm settling. Plan against the current occupancy. Drive a verified bypass and rejoin ahead, or remain stopped with blocker details. Health checks stay active throughout. |
+| Hold / detour | Request zero setpoints and confirm settling. Plan against the current occupancy. If the obstruction hides every rejoin, make a bounded number of short look-again moves through verified free space and plan again ([Detour](map-and-route.md#detour-around-a-new-obstruction), step 4). Drive a verified bypass, rejoin ahead and resume the lap, or remain stopped with blocker details. Health checks stay active throughout. |
 | Complete | Stop at the start gate within measured tolerance. Hold zero while balancing. The UI reports whether it completed without detours or lists the bypassed sections. |
 | Fault | Invalidate all pending nonzero commands. Hold zero if possible. Require a healthy, registered pose and explicit operator action to re-arm. A reconnect, fall recovery, or session reset cannot auto-resume. |
 
