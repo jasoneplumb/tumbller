@@ -173,6 +173,21 @@ class Inputs(Folder):
                      document(data, extensionsRequired=["KHR_draco_mesh_compression"]))
         self.scene(document(data, extensionsRequired=["KHR_materials_unlit"]), data)
 
+    def test_geometry_that_would_be_misplaced_is_refused(self):
+        data = positions(CORNERS)
+        quantised = [{"bufferView": 0, "componentType": 5122, "count": 3, "type": "VEC3"}]
+        morphed = [{"primitives": [{"attributes": {"POSITION": 0}}], "weights": [0.5]}]
+        instanced = {"mesh": 0, "extensions": {"EXT_mesh_gpu_instancing": {"attributes": {}}}}
+        for pattern, changes in (
+                ("component type", {"accessors": quantised}),
+                ("KHR_mesh_quantization", {"extensionsRequired": ["KHR_mesh_quantization"]}),
+                ("skinned or morphed", {"nodes": [{"mesh": 0, "skin": 0}]}),
+                ("skinned or morphed", {"meshes": morphed}),
+                ("skinned or morphed", {"nodes": [{"mesh": 0, "weights": [1]}]}),
+                ("GPU instancing", {"nodes": [instanced]})):
+            with self.subTest(changes=changes):
+                self.refuses(pattern, document(data, **changes))
+
     def test_no_usable_triangles(self):
         data = positions(CORNERS)
         self.refuses("no usable triangles", document(data, meshes=[

@@ -89,18 +89,16 @@ def _tilt(triangle):
 
 
 def _levels(flat):
-    """Group (height, area, triangle) into levels of FLOOR_TOLERANCE_M."""
-    groups = []
-    for height, area, triangle in sorted(flat, key=lambda item: item[0]):
-        if groups and height - groups[-1][0] / groups[-1][1] <= FLOOR_TOLERANCE_M:
-            group = groups[-1]
-        else:
-            group = [0.0, 0.0, []]
-            groups.append(group)
-        group[0] += height * area
-        group[1] += area
-        group[2].append(triangle)
-    return [(Level(total / area, area), triangles) for total, area, triangles in groups]
+    """Group (height, area, triangle) into levels, each spanning at most
+    FLOOR_TOLERANCE_M from its lowest triangle, so a slope cannot chain into
+    one level."""
+    groups = []  # [lowest height, area-weighted height sum, area]
+    for height, area, _ in sorted(flat, key=lambda item: item[0]):
+        if not groups or height - groups[-1][0] > FLOOR_TOLERANCE_M:
+            groups.append([height, 0.0, 0.0])
+        groups[-1][1] += height * area
+        groups[-1][2] += area
+    return [Level(total / area, area) for _, total, area in groups]
 
 
 def _section(triangle, z):
@@ -134,25 +132,28 @@ def survey(scene, frame=Frame(), floor_elevation=None):
             flat.append((sum(p[2] for p in triangle) / 3, area, triangle))
         elif tilt <= wall_cos:
             upright.append(triangle)
-    grouped = _levels(flat)
-    if not grouped:
+    levels = _levels(flat)
+    if not levels:
         raise SurveyError("no horizontal surface to take as the floor")
     if floor_elevation is None:
-        largest = max(level.area for level, _ in grouped)
-        chosen = next(item for item in grouped if item[0].area >= FLOOR_MIN_SHARE * largest)
+        largest = max(level.area for level in levels)
+        chosen = next(level for level in levels if level.area >= FLOOR_MIN_SHARE * largest)
     else:
-        chosen = min(grouped, key=lambda item: abs(item[0].elevation - floor_elevation))
-        if abs(chosen[0].elevation - floor_elevation) > FLOOR_TOLERANCE_M:
+        chosen = min(levels, key=lambda level: abs(level.elevation - floor_elevation))
+        if abs(chosen.elevation - floor_elevation) > FLOOR_TOLERANCE_M:
             raise SurveyError("no horizontal surface at %g m" % floor_elevation)
-    elevation = chosen[0].elevation
-    floor = [tuple((p[0], p[1]) for p in triangle) for triangle in chosen[1]]
+    elevation = chosen.elevation
+    # By distance from the chosen height, not by level: a noisy floor that
+    # straddles two levels is still one floor.
+    floor = [tuple((p[0], p[1]) for p in triangle) for height, _, triangle in flat
+             if abs(height - elevation) <= FLOOR_TOLERANCE_M]
     walls = []
     for height in WALL_HEIGHTS_M:
         for triangle in upright:
             segment = _section(triangle, elevation + height)
             if segment:
                 walls.append((height,) + segment)
-    return Survey(frame, triangles, [level for level, _ in grouped], elevation, floor, walls)
+    return Survey(frame, triangles, levels, elevation, floor, walls)
 
 
 # --- Floor support and outline ----------------------------------------------

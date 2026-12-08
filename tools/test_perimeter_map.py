@@ -188,6 +188,22 @@ class Rooms(unittest.TestCase):
         with self.assertRaisesRegex(perimeter.SurveyError, "no horizontal surface at"):
             perimeter.survey(scene, floor_elevation=2.0)
 
+    def test_rising_surfaces_do_not_chain_into_the_floor(self):
+        """Steps 3 cm apart, each larger than the last, which would drag a
+        running average upwards."""
+        steps = [level(i, 0, i + 1, 2 ** i / 8, 0.029 * i) for i in range(6)]
+        room = perimeter.survey(scene_of(*steps), floor_elevation=0.0145)
+        self.assertEqual(len(room.levels), 3)
+        self.assertTrue(all(b.elevation - a.elevation > 0.03
+                            for a, b in zip(room.levels, room.levels[1:])))
+        self.assertEqual(max(p[0] for t in room.floor for p in t), 2)
+
+    def test_a_noisy_floor_is_one_floor(self):
+        scene = scene_of(level(0, 0, 1, 2, 0.0), level(1, 0, 1.5, 2, 0.02),
+                         level(1.5, 0, 2, 2, 0.035))
+        shell, holes = perimeter.outline(perimeter.survey(scene).floor)
+        self.assertEqual((shell, holes), (geometry.normalise(SQUARE), []))
+
     def test_missing_floor_and_implausible_scale(self):
         with self.assertRaisesRegex(perimeter.SurveyError, "floor"):
             perimeter.survey(scene_of(upright((0, 0), (2, 0), 0, 2)))
