@@ -19,6 +19,31 @@ The single-room shell is the first stand-in for the whole-floor shell. On a late
 
 The approved map stores a version and map ID, source hash, scale and up-axis check, floor elevation, shell, confirmed floor polygon, static obstacle polygons, exclusions, and designated start position and heading reference. Save the reviewed geometry separately from the raw mesh so approvals are reproducible and editing exclusions does not require rescanning. A route is invalidated by geometry, clearance, or robot-footprint changes.
 
+## The importer
+
+`tools/mapimport.py` (package `tools/perimeter/`, standard library only) does the import and approval above. It has been tested on synthetic geometry only. A scan and everything made from it (review, map, preview) are private: keep them outside this repository.
+
+```sh
+tools/mapimport.py inspect SOURCE --review-out review.json --svg preview.svg
+tools/mapimport.py approve SOURCE review.json --out map.json --svg map.svg
+tools/mapimport.py check-scale map.json --span X0 Y0 X1 Y1 TAPE --span X0 Y0 X1 Y1 TAPE
+```
+
+`inspect` lists the horizontal levels, the chosen floor, the floor's outline (the proposed shell) and the footprints of geometry in the height band, and writes a review file to fill in. `--up-axis`, `--scale`, `--origin` and `--floor` correct the import. `approve` fails until the review is complete and passes these checks:
+
+| Review keys | Rule |
+| --- | --- |
+| `map_id`, `start_xy_m`, `start_yaw_ccw_rad` | Required. The start is on the confirmed floor, outside obstacles and exclusions. The clockwise heading is the reverse of the counterclockwise one. |
+| `up_axis_confirmed` | `true`, set after looking at the preview. |
+| `measurements` (`from_xy_m`, `to_xy_m`, `tape_m`) | Every span within max(5 cm, 2%) of its tape value, with at least two differing in direction by 30° or more. |
+| `room_shell_xy_m`, `confirmed_floor_xy_m` | The traced shell. The confirmed floor defaults to the shell and may not leave it. Every 5 cm cell of it, outside obstacles and exclusions, has scanned floor under it. |
+| `closed_doorways_xy_m` | Segments with both ends on the shell (within 5 cm). One that crosses the room side cuts the shell there, keeping the side with the start. |
+| `added_obstacles_xy_m`, `dismissed_footprints_xy_m`, `exclusions_xy_m` | Detected footprints become obstacles unless a point inside one dismisses it; dismissals are recorded in the map. |
+| `height_band_m`, `wall_margin_m` | Default 0.02 to 0.6 m above the floor, and 5 cm: geometry that close to the shell is taken as the wall. The robot has not been measured for either. |
+| `up_axis`, `scale`, `origin_xy_m`, `floor_elevation_m` | The corrections, recorded in the map. |
+
+Limits of the importer: the proposed shell follows the scanned floor on a 5 cm grid, so slanted walls come out stepped, and wall faces are drawn in the preview but not fitted. Trace the shell by hand where that is not good enough. A footprint is the convex hull of connected geometry, which covers more than a concave object does. Compressed, quantised, sparse, skinned, morphed and GPU-instanced geometry is refused.
+
 ## Plan and follow the loop
 
 Use a conservative circular footprint centered at the axle midpoint for the first test. Measure the furthest horizontal extent of either wheel, chassis, stand, phone, and mount through the allowed loaded tilt and turn range. Separately measure the clearance needed for balance oscillation, measured map and pose error, and turn or stop overshoot. Use Tumbller's measured 32.5 mm wheel radius for encoder scale and the separately measured loaded footprint for clearance. On the stock robot, a nominal 0.155 m/s step previously peaked at 0.37 m/s, so use measured peak and stopping behavior under the mounted payload when computing clearance and speed limits. [Plant measurements](https://github.com/jasoneplumb/tumbller/blob/2ed189e20b8999b8e46dc2b88c88fe3e8cb10b97/docs/simulation.md#simulation-against-the-robot) · [Drive measurements](https://github.com/jasoneplumb/tumbller/blob/2ed189e20b8999b8e46dc2b88c88fe3e8cb10b97/docs/behaviour.md#status)

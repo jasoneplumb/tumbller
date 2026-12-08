@@ -136,7 +136,7 @@ in [docs/behaviour.md](docs/behaviour.md); the host tool is in
 | [docs/phone-app.md](docs/phone-app.md) | The ElegooKit app's buttons, and what happens when the phone is lost. |
 | [docs/simulation.md](docs/simulation.md) | The plant model against the robot, fitting its unknown parameters, and choosing the gains. |
 | [docs/development.md](docs/development.md) | Every `make` target, the gate and seeds, the flash budget, CI and review, and the full layout. |
-| [docs/perimeter/](docs/perimeter/README.md) | A design draft, not implemented: one supervised lap of a room's walls, with an iPhone on the robot for pose and depth and the Mac steering over Bluetooth. |
+| [docs/perimeter/](docs/perimeter/README.md) | A design draft, of which only the map importer is built: one supervised lap of a room's walls, with an iPhone on the robot for pose and depth and the Mac steering over Bluetooth. |
 | [data/README.md](data/README.md) | The logs recorded from the robot: columns, units and what each run was. |
 | [firmware/elegoo-v1.1/README.md](firmware/elegoo-v1.1/README.md) | The board's pin map and ELEGOO's published reference material. |
 | [CLAUDE.md](CLAUDE.md) | The quality gate and the telemetry analysis tools, for agents working here. |
@@ -149,7 +149,7 @@ in [docs/behaviour.md](docs/behaviour.md); the host tool is in
 | `core/` | Control core: the control loop, controller and estimator, behaviours, flight record, LEDs, button and app. Plain C11 with no hardware dependencies. |
 | `sim/` | Host-only plant model, and tests of the core. |
 | `fw/` | Bare-metal firmware for the ATmega328P. No Arduino core. |
-| `tools/` | Host tool, log slicing, model fitting and gain search. |
+| `tools/` | Host tool, log slicing, model fitting, gain search and the perimeter map importer. |
 | `scripts/` | Stock firmware backup and restore, fetching ELEGOO's reference material, and `make size-diff`. |
 | `data/` | Logs recorded from the robot. |
 | `firmware/` | Checksums of the stock firmware, and the board's pin map. |
