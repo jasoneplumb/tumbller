@@ -181,13 +181,14 @@ tap, the 0.46 m/s step, and 0.3 m/s held for 8 s. It does so on six plants:
 the identified one and ones with the least certain parameters moved
 (resistance x0.7 and x1.4, play x2, 5 ms more delay, centre of mass x1.3).
 Each plant's score weighs the rocking, the tap's peak tilt, settling time
-and drive, the step's drive and speed overshoot against what the robot's
-gains do on the same plant. A gain set's score is its worst plant's. It
+and drive, the step's drive and speed overshoot against what the reference
+gains (tilt 27, tilt rate 1.5, speed 0.583, speed integral 0.259, the
+unloaded robot's until #21) do on the same plant. A gain set's score is its worst plant's. It
 fails if on any plant it falls, does not hold 0.3 m/s within 0.02 m/s, or
 changes the drive's sign more than one more time a second than the robot's
 gains do. That last is how the model shows the shake.
 
-    tools/gains.py score                         # the robot's gains
+    tools/gains.py score                         # the firmware's defaults
     tools/gains.py score kp_tilt=42 kd_tilt=1.0  # with some changed
     tools/gains.py design --starts 3
 
@@ -197,7 +198,8 @@ is the starting voltage over that gain, but every set that rocks less also
 shakes more. The search, held to the robot's shake, found nothing better than
 the robot's gains (a score of 6.48 against 6.50). Without that limit it
 moved the tilt gain to the top of its range. Raising only the speed gains
-makes the model fall. So the defaults stay as they are.
+makes the model fall. So the defaults stayed as they were until the phone
+went on top (below).
 
 One set is worth trying on the robot, because it tests the model's
 trade-off: tilt 42 V/rad, tilt rate 1.0 V/(rad/s), speed 0.74 V/(rad/s),
@@ -210,3 +212,36 @@ limit allows on four of the six plants, so the model expects it closer to
 shaking than the robot's gains. If the robot rocks less and does not shake,
 the model's shake is pessimistic. Less rocking without that cost would need
 friction compensation, not different gains.
+
+With a phone on top (#11) the reference gains fall in both driving scenarios
+on a model with the phone added, and the robot rocked five times as much. The
+gains designed for that load, tilt 42.319, tilt rate 1.184, speed 0.636 and
+speed integral 0.267, are now the firmware's defaults (#21; the account is in
+[behaviour.md](behaviour.md)). On the unloaded plant they do not fall and
+rock about half as much as the reference gains, 0.65 degrees against 1.23,
+but change the drive's sign 3.75 times a second against 2.5, past the shake
+limit on all six plants. The robot showed no shake on them loaded. An
+unloaded hold on the robot will show whether the model's shake is
+pessimistic here too; if it does shake, set the reference gains with `p`
+(`p 0 27000`, `p 1 1500`, `p 2 583`, `p 3 259`) for runs without the phone.
+
+`tools/gains.py --phone` runs the same scenarios on the plant with the phone
+added (`build/simulate phone_h=0.24`, `plant_add_phone` in `sim/plant.h`):
+the variants above with the phone, the centre of mass's replaced by the phone
+1 cm higher and 2 cm lower, each scored against the reference gains on the
+unloaded plant. The defaults came from a search on that plant run before the
+mode was in the tool, and the mode does not reproduce its variant set
+exactly. It gives:
+
+| Gains, with the phone | Result |
+| --- | --- |
+| Reference | fall or lose the held speed on all seven variants |
+| Defaults | 5.5 to 6.0 on six variants; 7.25 with the resistance x0.7, from a slower settle after the tap |
+
+    tools/gains.py score --phone                 # the defaults, loaded
+    tools/gains.py design --phone --starts 3
+
+`sim/test_balance.c`'s `default_gains_shake` holds the defaults to the model's
+shake: under 6 sign changes a second with the phone, the limit the reference
+gains are held to, and under 9 without it, short of the rate the shaking gain
+gives. The model gives 3.1 to 5.2 and 5.6 to 7.2.

@@ -17,6 +17,8 @@
  *   coast_rate, friction_v, friction_s, friction_w, stribeck_w, roll_resist,
  *   roll_w, i_wheel_own, backlash, gear_stiffness, gear_damping, vbat
  *                          plant parameters (sim/plant.h)
+ *   phone_h                a phone on top, its centre this many metres above
+ *                          the axle (plant_add_phone); 0, the default, for none
  *   kick=TIME:RATE         add RATE rad/s to the tilt rate at TIME seconds,
  *                          like a tap on the body; may be repeated
  *   speed=TIME:MPS         command MPS m/s from TIME seconds on; may be
@@ -78,6 +80,7 @@ int main(int argc, char **argv)
     double v_max = (double)rig.loop.limits.v_max;
     double delay_steps = (double)rig.delay_steps;
     double accel_max = (double)rig.loop.limits.wheel_accel_max;
+    double phone_h = 0.0;
     double gain[TB_PID_PARAM_COUNT];
     for (int i = 0; i < TB_PID_PARAM_COUNT; i++) {
         gain[i] = (double)rig.ctrl[CTRL_PID].params[i];
@@ -99,6 +102,7 @@ int main(int argc, char **argv)
         {"roll_w", &p->roll_w}, {"i_wheel_own", &p->i_wheel_own},
         {"backlash", &p->backlash}, {"gear_stiffness", &p->gear_stiffness},
         {"gear_damping", &p->gear_damping}, {"vbat", &p->vbat},
+        {"phone_h", &phone_h},
     };
 
     const size_t option_count = sizeof options / sizeof options[0];
@@ -128,6 +132,9 @@ int main(int argc, char **argv)
         return 2;
     }
     rig.delay_steps = (int)delay_steps;
+    if (phone_h > 0.0) {
+        plant_add_phone(p, phone_h); /* after any m_body, l_com or i_body given */
+    }
 
     rig.plant.s.theta = tilt0_deg * DEG;
     rig.loop.limits.v_max = (float)v_max;

@@ -78,6 +78,18 @@ static inline void rig_init(rig_t *rig, double tilt0_deg)
     rig->max_tilt = 0.0;
 }
 
+/* The gains the robot ran before the defaults were designed for a phone on
+ * top (#21): for tests that check the model against runs made on them, or
+ * whose scenario was built around their response. */
+static inline void rig_reference_gains(rig_t *rig)
+{
+    float *k = rig->ctrl[CTRL_PID].params;
+    k[TB_PID_KP_TILT] = 27.0f;
+    k[TB_PID_KD_TILT] = 1.5f;
+    k[TB_PID_KP_VEL] = 0.9f / 1.545f;
+    k[TB_PID_KI_VEL] = 0.4f / 1.545f;
+}
+
 /* One sensor sample as the firmware would see it: the wheel angles come from
  * unsigned edge counts and the last motor command. */
 static inline void rig_sense(rig_t *rig, tb_sensors_t *sensors)

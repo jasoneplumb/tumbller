@@ -1,6 +1,7 @@
 """Tests for the gain design tool's scoring. No simulation needed."""
 
 import os
+import re
 import sys
 import unittest
 
@@ -61,10 +62,43 @@ class Ranges(unittest.TestCase):
         for name, (lowest, _) in gains.RANGES.items():
             self.assertEqual(low[name], lowest)
 
-    def test_the_robots_gains_are_inside_the_ranges(self):
-        for name, value in gains.CURRENT.items():
-            low, high = gains.RANGES[name]
-            self.assertTrue(low <= value <= high, name)
+    def test_the_reference_and_default_gains_are_inside_the_ranges(self):
+        for table in (gains.REFERENCE, gains.DEFAULT):
+            for name, value in table.items():
+                low, high = gains.RANGES[name]
+                self.assertTrue(low <= value <= high, name)
+
+    def test_the_phone_height_matches_the_plant(self):
+        """PHONE_HEIGHT is sim/plant.h's, which the C tests use."""
+        source = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                              "sim", "plant.h")
+        with open(source) as handle:
+            found = re.search(r"#define PHONE_HEIGHT ([0-9.]+)", handle.read())
+        self.assertIsNotNone(found)
+        self.assertAlmostEqual(float(found.group(1)), gains.PHONE_HEIGHT, places=6)
+
+    def test_phone_variants_keep_the_phone(self):
+        base = {"phone_h": gains.PHONE_HEIGHT, "motor_r": 7.8, "delay_steps": 1.0,
+                "backlash": 0.031}
+        for label, change in gains.PHONE_VARIANTS.items():
+            params = gains.variant_params(change, base)
+            self.assertGreater(params["phone_h"], 0.2, label)
+        self.assertAlmostEqual(
+            gains.variant_params(gains.PHONE_VARIANTS["phone 2 cm lower"], base)["phone_h"], 0.22)
+        self.assertNotIn("phone_h", gains.variant_params({}, {"phone_h": 0.0}))
+
+    def test_the_defaults_match_the_firmware(self):
+        """DEFAULT is what core/ctrl_pid.c sets, so `score` scores the robot."""
+        source = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                              "core", "ctrl_pid.c")
+        with open(source) as handle:
+            text = handle.read()
+        names = {"kp_tilt": "KP_TILT", "kd_tilt": "KD_TILT", "kp_vel": "KP_VEL",
+                 "ki_vel": "KI_VEL"}
+        for name, macro in names.items():
+            found = re.search(r"params\[TB_PID_%s\] = ([0-9.]+)f;" % macro, text)
+            self.assertIsNotNone(found, macro)
+            self.assertAlmostEqual(float(found.group(1)), gains.DEFAULT[name], places=6)
 
 
 if __name__ == "__main__":

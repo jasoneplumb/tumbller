@@ -1,6 +1,7 @@
 /*
  * Tests of the follow behaviour (core/follow.c): its choices on their own,
- * and in closed loop against the plant model with an object moving ahead of
+ * and in closed loop against the plant model, with a phone on top as the
+ * default gains expect (plant_add_phone), and an object moving ahead of
  * it, seen by a model of the ultrasonic and side IR sensors.
  */
 #include <math.h>
@@ -253,6 +254,7 @@ typedef struct {
 static void world_init(world_t *w)
 {
     rig_init(&w->rig, 0.0);
+    plant_add_phone(&w->rig.plant.p, PHONE_HEIGHT); /* as the default gains expect (#21) */
     for (int i = 0; i < 400; i++) { /* stand for 2 s */
         rig_step(&w->rig, 0.0, 0.0);
     }

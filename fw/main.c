@@ -219,7 +219,7 @@
  * While it stands up it is armed (`a=1`) but not upright: `d`, `x` and `f`
  * are refused, a button run's wander or follow waits, the LEDs stay cyan,
  * and the saturation stop does not count.
- * Once up, it moves about 8 cm (2.5 rad of wheel travel) away from the
+ * Once up, it moves about 11 cm (3.5 rad of wheel travel) away from the
  * stand, back after rising from a forward lean and forward after a backward
  * one, at up to 0.1 m/s and `a`'s ramp (`s=` shows it), and holds there, so
  * the swings of balancing do not bump a stand left in place. A `d`,

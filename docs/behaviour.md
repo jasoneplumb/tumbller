@@ -94,7 +94,7 @@ Checked on the board on 2026-11-16:
   that plant, benchmarked against the robot's own gains on the unloaded one.
   On the loaded model the robot's own gains fell in both driving scenarios.
   The search gave kp_tilt 42.319, kd_tilt 1.184, kp_vel 0.636 and ki_vel
-  0.267, set at runtime with `p`. With them the loaded hold rocked 0.47
+  0.267, set at runtime with `p`, and since #21 the firmware's defaults. With them the loaded hold rocked 0.47
   degrees with a 0.59 V median drive, the unloaded figures again. Straight
   drives of 0.1 m/s for 1 s travelled 11.5 to 15.3 cm and peaked at 0.21 to
   0.25 m/s, the same overshoot ratio as unloaded. Turns from rest at 0.3 and
@@ -467,7 +467,12 @@ fell forward (`data/wander-carpet-noprop-fall-2026-11-29-record.csv`).
 So a period at the limit counts only if the tilt rate is not running against
 the drive (the two motors' sum, which is what pitches the body) by more than
 0.2 rad/s (`TB_SAT_CATCH_RATE` in `core/control.h`). Such a period pauses the
-count rather than clearing it. In the model, a
+count rather than clearing it. A period off the limit drains it at the rate it
+fills (`TB_SAT_LEAK`), so it grows while the drive is at the limit more than
+half the time. Until #21 a period off the limit cleared it; on the gains
+designed for a phone on top, a robot lifted at a 5 degree lean and swung 5
+degrees either way at 2 Hz dipped off the limit on each swing and was never
+stopped. In the model, a
 wander set off on a drag of 5% of the robot's weight takes a shove either
 way. It catches itself after up to 0.8 s at the limit, and the stop spares
 every catch that held the limit for under 1 s. A shove it still stops would
@@ -588,7 +593,7 @@ it has armed it does not stand up from within 30 degrees.
 - While it stands up it is armed but not upright: `d`, `x`, `f` and the
   button's wander and follow wait, the LEDs stay cyan and the saturation stop
   does not count. It prints `standing up`, then `stood up` or `stand-up failed`.
-- Once up, it moves about 8 cm (2.5 rad of wheel travel) away from the
+- Once up, it moves about 11 cm (3.5 rad of wheel travel) away from the
   stand, back after rising from a forward lean and forward after a backward
   one, and holds there. The speed target rises to 0.1 m/s and falls back
   within the `a` ramp, as a drive's does. Holding where it armed, right by
@@ -617,9 +622,11 @@ the limit, and is up in 0.03 s, 9 to 10 degrees past upright. The model's stand 
 along by the wheels; on the robot it may need more or less. To test the move
 off, the stand is then left where the body pushed it furthest, touching the
 body 15 cm above the axle (`rest_height`, a guess), and stays put from once the
-body draws back from it: from each of those rests, the robot ends 12 to 18 cm
+body draws back from it: from each of those rests, the robot ends 11 to 21 cm
 clear of it and does not touch it again. Holding where it armed instead, it
-ends 2 to 10 cm clear, the closest from backward rests. The IMU reads a
+ends 6 to 14 cm clear, the closest from backward rests. These are on the
+gains designed for a phone on top (#21), with the move lengthened from 2.5
+to 3.5 rad for them; on the gains before, the 2.5 rad move gave 11 to 18 cm. The IMU reads a
 lean about 1.17 times too large, so the 25 degree limit is about 21 degrees
 true. Most falls logged in `data/` came to rest at 58 to 72 degrees read,
 forward or back, on the ground, and in that pass nothing from 36 degrees up

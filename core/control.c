@@ -212,7 +212,8 @@ void tb_loop_step(tb_loop_t *loop, const tb_sensors_t *in,
      * Not while the tilt rate runs against the drive by more than
      * TB_SAT_CATCH_RATE: on the ground, catching a lean. Wheels
      * spinning free, or a lean beyond the drive's reach, do not turn the body
-     * back. Such a period pauses the count; it does not clear it.
+     * back. Such a period pauses the count; it does not clear it. Off the
+     * limit it drains at TB_SAT_LEAK.
      *
      * The drive is the two motors' sum, as it is their sum that pitches the
      * body: in a turn one motor may be pinned while the other drives the
@@ -229,6 +230,9 @@ void tb_loop_step(tb_loop_t *loop, const tb_sensors_t *in,
         if ((rate ^ (drive & 0x80000000UL)) <= catching) {
             loop->saturated += dt;
         }
+    } else if (up) {
+        const float left = loop->saturated - TB_SAT_LEAK * dt;
+        loop->saturated = left > 0.0f ? left : 0.0f;
     } else {
         loop->saturated = 0.0f;
     }

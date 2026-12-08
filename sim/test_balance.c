@@ -97,7 +97,7 @@ static void test_tracks_speed(void)
     CHECK(fabs(mean_speed - 0.3) < 0.03);
 }
 
-/* The longest the output stays at the voltage limit without a break. */
+/* The largest the saturation count reaches (`saturated`). */
 static double run_watching_saturation(rig_t *rig, double seconds, double speed, bool hold_tilt)
 {
     const double end = rig->t + seconds;
@@ -224,8 +224,16 @@ static void test_saturation_count_rules(void)
     CHECK(periods(count_step(&loop, -6.0f, 2.0f, -0.5f), 9.0));
     CHECK(periods(count_step(&loop, 6.0f, -6.0f, 0.0f), 10.0)); /* spinning in place */
 
-    /* Off the limit for one period: cleared. */
-    CHECK(count_step(&loop, 5.9f, 5.9f, 0.0f) == 0.0f);
+    /* Off the limit: it drains at TB_SAT_LEAK, so a hand swinging the body
+     * that pulls the drive off the limit now and then does not clear it. */
+    const double drained = 10.0 - (double)TB_SAT_LEAK;
+    CHECK(periods(count_step(&loop, 5.9f, 5.9f, 0.0f), drained));
+    CHECK(periods(count_step(&loop, 6.0f, 6.0f, 0.0f), drained + 1.0));
+    /* Not below zero. */
+    for (int i = 0; i < 20; i++) {
+        count_step(&loop, 5.9f, 5.9f, 0.0f);
+    }
+    CHECK(loop.saturated == 0.0f);
 }
 
 /* As in fw/main.c: a balance run, wander and follow included, stops once
@@ -264,8 +272,8 @@ static bool stop_reached(const rig_t *rig)
 
 /* A wander setting off on carpet, with a shove of `push` rad/s on the
  * body as it sets off, as a hard start on the robot: 6 s with the saturation stop when `stop` is set, and
- * without it otherwise. Gives the longest the drive was held at the limit
- * without a break, s, and the largest true tilt; sets *stopped when the stop
+ * without it otherwise. Gives the largest the saturation count reached
+ * (`saturated`), s, and the largest true tilt; sets *stopped when the stop
  * cut the motors. */
 static double carpet_set_off(double push, bool stop, double *max_tilt, bool *stopped)
 {
@@ -526,7 +534,8 @@ static void idle_drive(rig_t *rig, double seconds, double *peak_volts, double *f
  * model the gear play makes the shake (sim/plant.h); it shakes at about the
  * robot's rate, but its shake stays near 1.5 V where the robot's ran to the
  * 6 V limit, so only the rate is checked. Both are measured late, since the
- * robot's shake took some seconds to start. */
+ * robot's shake took some seconds to start. The other gains are the ones the
+ * robot had then, since this checks the model against those runs. */
 static void test_shakes_at_the_higher_rate_gain_only(void)
 {
     rig_t rig;
@@ -534,6 +543,7 @@ static void test_shakes_at_the_higher_rate_gain_only(void)
 
     begin("shakes_at_the_higher_rate_gain_only");
     rig_init(&rig, 1.0);
+    rig_reference_gains(&rig);
     rig.loop.limits.v_max = 6.0f; /* as on the robot */
     rig_run(&rig, 25.0, 0.0, 0.0);
     idle_drive(&rig, 10.0, &peak, &flips);
@@ -541,6 +551,7 @@ static void test_shakes_at_the_higher_rate_gain_only(void)
     CHECK(flips < 6.0);
 
     rig_init(&rig, 1.0);
+    rig_reference_gains(&rig);
     rig.loop.limits.v_max = 6.0f;
     rig.ctrl[CTRL_PID].params[TB_PID_KD_TILT] = 3.0f;
     rig_run(&rig, 25.0, 0.0, 0.0);
@@ -549,12 +560,39 @@ static void test_shakes_at_the_higher_rate_gain_only(void)
 
     /* Without the play, it does not shake. */
     rig_init(&rig, 1.0);
+    rig_reference_gains(&rig);
     rig.loop.limits.v_max = 6.0f;
     rig.plant.p.backlash = 0.0;
     rig.ctrl[CTRL_PID].params[TB_PID_KD_TILT] = 3.0f;
     rig_run(&rig, 25.0, 0.0, 0.0);
     idle_drive(&rig, 10.0, &peak, &flips);
     CHECK(flips < 6.0);
+}
+
+/* The defaults (#21), measured as above. With the phone on top they are
+ * held to the rate the reference gains, which did not shake, are held to.
+ * Without it the model puts them at 5.6 to 7.2 sign changes a second, past
+ * that but short of the 9 the robot's shaking gain gives: an unloaded hold on
+ * the robot is what will tell which side of that they fall. */
+static void test_default_gains_shake(void)
+{
+    begin("default_gains_shake");
+    for (int phone = 0; phone <= 1; phone++) {
+        rig_t rig;
+        double peak, flips;
+        rig_init(&rig, 1.0);
+        if (phone) {
+            plant_add_phone(&rig.plant.p, PHONE_HEIGHT);
+        }
+        rig.loop.limits.v_max = 6.0f;
+        rig_run(&rig, 25.0, 0.0, 0.0);
+        idle_drive(&rig, 10.0, &peak, &flips);
+        printf("  %s: up to %.2f V, %.1f sign changes a second\n",
+               phone ? "with the phone" : "without it", peak, flips);
+        CHECK(rig.loop.armed);
+        CHECK(peak < 2.0);
+        CHECK(flips < (phone ? 6.0 : 9.0));
+    }
 }
 
 static void test_wheel_direction_rules(void)
@@ -706,6 +744,7 @@ int main(int argc, char **argv)
     test_disarms_on_corrupt_sample();
     test_integrators_off_without_a_limit();
     test_shakes_at_the_higher_rate_gain_only();
+    test_default_gains_shake();
     test_wheel_direction_rules();
     test_switches_controller_while_balancing();
     test_refuses_unsafe_or_invalid_switch();

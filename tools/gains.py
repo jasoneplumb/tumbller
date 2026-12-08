@@ -2,10 +2,14 @@
 """Choose the balance gains on the identified plant, by simulation.
 
     gains.py score [name=value ...]
-                        score a gain set (the robot's, with any changed) on
-                        each plant variant, scenario by scenario
+                        score a gain set (the firmware's defaults, with any
+                        changed) on each plant variant, scenario by scenario
     gains.py design [--starts N] [--seed S]
                         search for the gain set with the lowest score
+
+With --phone, either runs on the plant with a phone on top (PHONE_VARIANTS),
+scored against the REFERENCE gains on the unloaded one: how the firmware's
+defaults were designed (`gains.py design --phone`).
 
 The gains are the tilt, tilt rate, speed and speed integral gains of the PID
 controller (core/ctrl_pid.c), in true wheel units; the yaw loop is left as it
@@ -23,12 +27,14 @@ exact. The scenarios:
     as sim/test_balance.c's tracks_speed requires.
 
 Each variant's score is a weighted sum of those terms, each relative to what
-the robot's current gains give on the same variant, so those gains score the
-sum of the weights on every one. A gain set's score is its worst variant's.
-It costs FAIL if on any variant it falls, does not hold the speed, or shakes
-more than the robot's gains do there (by SHAKE_MARGIN): those gains are known
-to be steady on the robot, and the model's shake is too small to judge by
-anything but its rate.
+the REFERENCE gains give on the same variant, so those gains score the sum of
+the weights on every one. A gain set's score is its worst variant's. It costs
+FAIL if on any variant it falls, does not hold the speed, or shakes more than
+the REFERENCE gains do there (by SHAKE_MARGIN): those gains are known to be
+steady on the unloaded robot, and the model's shake is too small to judge by
+anything but its rate. The firmware's defaults (DEFAULT) were designed for
+the robot with a phone on top, and fail that shake limit on this unloaded
+plant.
 
 Needs build/simulate (run `make simulate`). Python standard library only.
 """
@@ -44,8 +50,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import fit  # noqa: E402
 
-# The robot's gains in true units (core/ctrl_pid.c), and the ranges searched.
-CURRENT = {"kp_tilt": 27.0, "kd_tilt": 1.5, "kp_vel": 0.9 / 1.545, "ki_vel": 0.4 / 1.545}
+# The benchmark: the gains the unloaded robot ran until #21, in true units.
+# Scores are relative to these, and the search starts from them.
+REFERENCE = {"kp_tilt": 27.0, "kd_tilt": 1.5, "kp_vel": 0.9 / 1.545, "ki_vel": 0.4 / 1.545}
+# The firmware's defaults (core/ctrl_pid.c), designed for the robot with a
+# phone on top (#11, #21); what `score` starts from.
+DEFAULT = {"kp_tilt": 42.319, "kd_tilt": 1.184, "kp_vel": 0.636, "ki_vel": 0.267}
+# The ranges searched.
 RANGES = {"kp_tilt": (10.0, 45.0), "kd_tilt": (0.5, 3.0), "kp_vel": (0.1, 2.0),
           "ki_vel": (0.02, 1.5)}
 
@@ -61,6 +72,15 @@ VARIANTS = {
     "delay +5 ms": {"delay_steps": None},
     "centre of mass x1.3": {"l_com": 1.3},
 }
+
+# The phone on top: the centre's height above the axle fitted to the loaded
+# and unloaded holds (sim/plant.h's PHONE_HEIGHT), m. Its variants are the
+# unloaded ones with the phone added, the centre of mass's replaced by the
+# phone 1 cm higher and 2 cm lower (phone_h moves by that many metres).
+PHONE_HEIGHT = 0.24
+PHONE_VARIANTS = dict(
+    [item for item in VARIANTS.items() if item[0] != "centre of mass x1.3"],
+    **{"phone 1 cm higher": {"phone_h": 0.01}, "phone 2 cm lower": {"phone_h": -0.02}})
 
 V_MAX = 6.0        # the robot's motor limit, V
 TAP_KICK = 1.2     # rad/s; about a 10 degree tap on the robot's gains
@@ -111,11 +131,33 @@ def defaults():
 
 def variant_params(change, base):
     """The options that make a variant: each named one scaled by its factor,
-    except the delay, which is one control period longer."""
-    params = {}
+    except the delay, which is one control period longer, and the phone's
+    height, which moves by the metres given. A loaded base's phone height is
+    always passed, so its variants stay loaded."""
+    params = {"phone_h": base["phone_h"]} if base.get("phone_h") else {}
     for name, factor in change.items():
-        params[name] = base[name] + 1 if name == "delay_steps" else base[name] * factor
+        if name == "delay_steps":
+            params[name] = base[name] + 1
+        elif name == "phone_h":
+            params[name] = base.get("phone_h", 0.0) + factor
+        else:
+            params[name] = base[name] * factor
     return params
+
+
+def plant(phone):
+    """(base options, variants) for the unloaded plant, or with the phone."""
+    base = defaults()
+    if phone:
+        return dict(base, phone_h=PHONE_HEIGHT), PHONE_VARIANTS
+    return base, VARIANTS
+
+
+def reference_for(references, label):
+    """The REFERENCE gains' terms to score a variant against: those on the
+    unloaded variant of that name, or on the identified plant for a phone
+    variant, which has no unloaded one."""
+    return references.get(label, references["identified"])
 
 
 def scenarios(gains, plant, r_wheel):
@@ -167,24 +209,25 @@ def variant_score(terms, reference):
                for name in WEIGHTS if WEIGHTS[name] > 0)
 
 
-def evaluate(gains, references, base):
+def evaluate(gains, references, base, variants):
     """(score, {variant: terms or None}) for a gain set over all variants:
     the worst variant's score, so a set must do well on all of them."""
     results, worst = {}, 0.0
-    for label, change in VARIANTS.items():
+    for label, change in variants.items():
         terms = scenarios(gains, variant_params(change, base), base["r_wheel"])
         results[label] = terms
-        worst = max(worst, variant_score(terms, references[label]))
+        worst = max(worst, variant_score(terms, reference_for(references, label)))
     return worst, results
 
 
-def reference_terms(base):
-    """The robot's gains' terms on each variant."""
+def reference_terms():
+    """The REFERENCE gains' terms on each unloaded variant."""
+    base = defaults()
     references = {}
     for label, change in VARIANTS.items():
-        terms = scenarios(CURRENT, variant_params(change, base), base["r_wheel"])
+        terms = scenarios(REFERENCE, variant_params(change, base), base["r_wheel"])
         if terms is None:
-            sys.exit("the robot's gains fail on the '%s' plant" % label)
+            sys.exit("the reference gains fail on the '%s' plant" % label)
         references[label] = terms
     return references
 
@@ -205,44 +248,44 @@ def show(gains, results, references):
             print("%-22s  falls or does not hold its speed" % label)
             continue
         print("%-22s" % label + "".join("%10.2f" % terms[name] for name, _, _ in TERMS)
-              + "%8.2f" % variant_score(terms, references[label]))
+              + "%8.2f" % variant_score(terms, reference_for(references, label)))
 
 
 def cmd_score(args):
-    gains = dict(CURRENT)
+    gains = dict(DEFAULT)
     for item in args.gains:
         name, _, value = item.partition("=")
         if name not in RANGES:
             sys.exit("unknown gain '%s'; choose from %s" % (name, ", ".join(RANGES)))
         gains[name] = float(value)
-    base = defaults()
-    references = reference_terms(base)
-    worst, results = evaluate(gains, references, base)
+    base, variants = plant(args.phone)
+    references = reference_terms()
+    worst, results = evaluate(gains, references, base, variants)
     show(gains, results, references)
     print("score (worst variant) %.3f" % worst)
 
 
 def cmd_design(args):
-    base = defaults()
-    references = reference_terms(base)
+    base, variants = plant(args.phone)
+    references = reference_terms()
     rng = random.Random(args.seed)
     best = None
     for attempt in range(args.starts):
-        start = [math.log(CURRENT[name]) for name in RANGES]
+        start = [math.log(REFERENCE[name]) for name in RANGES]
         if attempt > 0:
             start = [value + rng.uniform(-math.log(2), math.log(2)) for value in start]
         point, value = fit.nelder_mead(
-            lambda p: evaluate(to_gains(p), references, base)[0], start, step=0.25)
+            lambda p: evaluate(to_gains(p), references, base, variants)[0], start, step=0.25)
         gains = to_gains(point)
         print("start %d: score %.3f  %s" % (attempt + 1, value, "  ".join(
             "%s=%.3f" % item for item in gains.items())), flush=True)
         if best is None or value < best[0]:
             best = (value, gains)
     print()
-    print("the robot's gains:")
-    show(CURRENT, evaluate(CURRENT, references, base)[1], references)
+    print("the reference gains:")
+    show(REFERENCE, evaluate(REFERENCE, references, base, variants)[1], references)
     print("\nthe best found:")
-    show(best[1], evaluate(best[1], references, base)[1], references)
+    show(best[1], evaluate(best[1], references, base, variants)[1], references)
 
 
 def main(argv=None):
@@ -250,10 +293,12 @@ def main(argv=None):
     sub = parser.add_subparsers(dest="action", required=True)
     score = sub.add_parser("score", help="score a gain set on each plant variant")
     score.add_argument("gains", nargs="*", metavar="name=value")
+    score.add_argument("--phone", action="store_true", help="with a phone on top")
     score.set_defaults(func=cmd_score)
     design = sub.add_parser("design", help="search for the best gain set")
     design.add_argument("--starts", type=int, default=3)
     design.add_argument("--seed", type=int, default=1)
+    design.add_argument("--phone", action="store_true", help="with a phone on top")
     design.set_defaults(func=cmd_design)
     args = parser.parse_args(argv)
     args.func(args)
