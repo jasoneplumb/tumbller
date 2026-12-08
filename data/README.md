@@ -268,4 +268,12 @@ The encoder fault behind #25, 2026-12-07, on `mainline` `10c897d`, with the phon
 | File | What it is |
 | --- | --- |
 | `drive-peak-rest-phone-ble-2026-12-07.csv` | Phone mounted, `b 30`, `d 100 0 3000` at 8 s; the operator marked the furthest point (37 cm) and the rest point (21 cm) on the tape. Measured from where it armed, the log gives about 56 and 28.8 cm, and 3.7 rad (about 12 cm) counted before the drive with no movement seen. |
-| `stalled-wheels-usb-2026-12-07.csv` | On its back, both wheels gripped still, over USB at 9600: `m 1000 1000 1000` at 1 s, `m 2000 2000 500` at 3.5 s. 0.23 rad counted on the left and 0.65 rad on the right, nearly all at the switching. |
+| `stalled-wheels-usb-2026-12-07.csv` | On its back, both wheels gripped still, over USB at 9600: `m 1000 1000 1000` at 1 s, `m 2000 2000 500` at 3.5 s. 0.24 rad counted on the left and 0.70 rad on the right (the counts at the end, since the board booted), nearly all at the switching. |
+
+The encoder filter on the robot for #25, 2026-12-08: on its back, both wheels gripped still, battery on, over USB at 9600, `m 1000 1000 1000` at 1 s and `m 2000 2000 500` at 3.5 s; and one tape drive. The account is in [docs/hardware.md](../docs/hardware.md#spurious-edges-at-motor-switching).
+
+| File | What it is |
+| --- | --- |
+| `stalled-wheels-filtered-usb-2026-12-08.csv` | `mainline` `3635616`, a 150 us window. 0.22 rad counted left and 0.33 rad right, at switch-on and switch-off. |
+| `stalled-wheels-edge250-usb-2026-12-08.csv` | The same with a 250 us window. 0.00 rad left and 0.14 rad right. |
+| `drive-peak-rest-phone-filtered-ble-2026-12-08.csv` | `3635616` (150 us), phone mounted, `b 30` and `d 100 0 3000` at 8 s. From where it armed, the log gives a 33.5 cm peak and a rest of 26-29 cm; the operator marked 28 cm and then a few cm back. It armed at 5.0 s and rolled back about 7 cm before the drive. |
