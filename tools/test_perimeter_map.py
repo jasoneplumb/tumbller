@@ -1,0 +1,309 @@
+"""Tests for the survey, the approved map and the map command, on the synthetic
+room and on boxes built here. No scan of a real place is used."""
+
+import contextlib
+import io
+import json
+import math
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import mapimport  # noqa: E402
+import perimeter  # noqa: E402
+from perimeter import geometry  # noqa: E402
+
+FIXTURES = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir,
+                        "docs", "perimeter", "fixtures")
+REFERENCE = os.path.join(FIXTURES, "single-room-map.json")
+SHELL = [[0, 0], [5, 0], [5, 4], [1.2, 4], [1.2, 3.2], [0, 3.2]]
+
+
+def review(**changes):
+    """The operator's review of the synthetic room. The tape values are made
+    up to match it."""
+    result = {
+        "map_id": "synthetic-notched-room",
+        "up_axis_confirmed": True,
+        "room_shell_xy_m": SHELL,
+        "closed_doorways_xy_m": [[[2.2, 0], [3.15, 0]]],
+        "start_xy_m": [0.45, 1.55],
+        "start_yaw_ccw_rad": -math.pi / 2,
+        "measurements": [
+            {"from_xy_m": [0, 1], "to_xy_m": [5, 1], "tape_m": 5.02},
+            {"from_xy_m": [3, 0], "to_xy_m": [3, 4], "tape_m": 3.98},
+        ],
+    }
+    result.update(changes)
+    return result
+
+
+def quad(a, b, c, d):
+    return [(a, b, c), (a, c, d)]
+
+
+def level(x0, y0, x1, y1, z):
+    """A horizontal rectangle, given in map coordinates, as glTF triangles."""
+    return quad((x0, z, -y0), (x1, z, -y0), (x1, z, -y1), (x0, z, -y1))
+
+
+def upright(a, b, low, high):
+    return quad((a[0], low, -a[1]), (b[0], low, -b[1]), (b[0], high, -b[1]), (a[0], high, -a[1]))
+
+
+def scene_of(*triangles):
+    return perimeter.Scene([perimeter.Part("test", [t for group in triangles for t in group])],
+                           "0" * 64)
+
+
+SQUARE = [[0, 0], [2, 0], [2, 2], [0, 2]]
+
+
+def square_review(**changes):
+    result = review(room_shell_xy_m=SQUARE, closed_doorways_xy_m=[], start_xy_m=[0.5, 0.5],
+                    measurements=[{"from_xy_m": [0, 0], "to_xy_m": [2, 0], "tape_m": 2},
+                                  {"from_xy_m": [0, 0], "to_xy_m": [0, 2], "tape_m": 2}])
+    result.update(changes)
+    return result
+
+
+class SyntheticRoom(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.scene = perimeter.load_scene(FIXTURES)
+        cls.reference = perimeter.load_map(REFERENCE)
+
+    def test_survey_finds_floor_walls_doorway_and_obstruction(self):
+        room = perimeter.survey(self.scene)
+        self.assertAlmostEqual(room.floor_elevation, 0)
+        self.assertEqual([round(item.elevation, 3) for item in room.levels], [0, 0.5])
+        self.assertAlmostEqual(room.levels[0].area, 19.04, places=3)
+        shell, holes = perimeter.outline(room.floor)
+        self.assertEqual((shell, holes), (self.reference.shell, []))
+        self.assertEqual(perimeter.footprints(room, shell), self.reference.obstacles)
+        self.assertEqual({height for height, _, _ in room.walls}, {0.3, 1.0, 1.8})
+        south = [sorted((a[0], b[0])) for _, a, b in room.walls
+                 if abs(a[1]) < 1e-6 and abs(b[1]) < 1e-6]
+        self.assertTrue(south)
+        self.assertFalse([s for s in south if s[0] < 3.1 and s[1] > 2.25])
+
+    def test_approved_map_agrees_with_the_reference(self):
+        room_map = perimeter.approve(self.scene, review())
+        for name in ("map_id", "shell", "floor", "doorways", "obstacles", "exclusions",
+                     "start_xy", "start_yaw_ccw", "floor_elevation"):
+            with self.subTest(name=name):
+                self.assertEqual(getattr(room_map, name), getattr(self.reference, name))
+        self.assertAlmostEqual(room_map.start_yaw_cw, math.pi / 2)
+        self.assertEqual(room_map.source_sha256, self.scene.sha256)
+        self.assertTrue(room_map.checks["scale"]["passed"])
+        self.assertTrue(room_map.checks["up_axis"]["confirmed"])
+        self.assertEqual(room_map.transform,
+                         [[1, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [0, 0, 0, 1]])
+
+    def test_saved_map_has_the_reference_keys_and_loads_back(self):
+        room_map = perimeter.approve(self.scene, review())
+        with tempfile.TemporaryDirectory() as root:
+            path = os.path.join(root, "map.json")
+            perimeter.save_map(room_map, path)
+            with open(path) as handle:
+                saved = json.load(handle)
+            again = perimeter.load_map(path)
+        with open(REFERENCE) as handle:
+            reference = json.load(handle)
+        for key in ("map_id", "map_frame", "floor_elevation_m", "room_shell_xy_m",
+                    "confirmed_floor_xy_m", "closed_doorway_xy_m", "static_obstacles_xy_m",
+                    "start_xy_m", "start_yaw_ccw_rad", "start_yaw_cw_rad"):
+            with self.subTest(key=key):
+                self.assertEqual(saved[key], reference[key])
+        self.assertEqual(again.shell, room_map.shell)
+        self.assertEqual(json.loads(json.dumps(again.to_dict())), saved)
+
+    def test_origin_and_scale_corrections_move_the_room(self):
+        room = perimeter.survey(self.scene, perimeter.Frame(scale=2.0, origin_xy=(1, 1)))
+        shell, _ = perimeter.outline(room.floor)
+        self.assertEqual((shell[0], max(shell)), ((-1, -1), (9, 7)))
+
+    def test_flipped_up_axis_is_not_silently_accepted(self):
+        with self.assertRaises((perimeter.MapError, perimeter.SurveyError)):
+            perimeter.approve(self.scene, review(up_axis="+z"))
+
+    def test_approval_refuses_an_incomplete_or_wrong_review(self):
+        one_way = [{"from_xy_m": [0, 1], "to_xy_m": [5, 1], "tape_m": 5},
+                   {"from_xy_m": [0, 2], "to_xy_m": [5, 2], "tape_m": 5}]
+        wrong = [dict(one_way[0]), {"from_xy_m": [3, 0], "to_xy_m": [3, 4], "tape_m": 4.2}]
+        for pattern, changes in (
+                ("up_axis_confirmed", {"up_axis_confirmed": False}),
+                ("not collinear", {"measurements": one_way}),
+                ("scale check failed", {"measurements": wrong}),
+                ("unknown review keys: exclusion_xy_m", {"exclusion_xy_m": []}),
+                ("map_id", {"map_id": None}),
+                ("start_xy_m", {"start_xy_m": None}),
+                ("start is not on", {"start_xy_m": [0.5, 3.6], "closed_doorways_xy_m": []}),
+                ("inside an obstacle", {"start_xy_m": [3.7, 1.7]}),
+                ("not a simple polygon", {"room_shell_xy_m": [[0, 0], [1, 1], [1, 0], [0, 1]]}),
+                ("leaves the room shell", {"confirmed_floor_xy_m": [[0, 0], [6, 0], [6, 3]]}),
+                ("its ends must be on", {"closed_doorways_xy_m": [[[1, 1], [2, 1]]]}),
+                ("no floor under", {"room_shell_xy_m": [[0, 0], [5, 0], [5, 4], [0, 4]]}),
+                ("no detected footprint", {"dismissed_footprints_xy_m": [[1, 1]]}),
+                ("height_band_m", {"height_band_m": [0.5, 0.1]}),
+        ):
+            with self.subTest(pattern=pattern):
+                with self.assertRaisesRegex(perimeter.MapError, pattern):
+                    perimeter.approve(self.scene, review(**changes))
+
+    def test_unsupported_floor_can_be_excluded(self):
+        notch = [[0, 3.2], [1.2, 3.2], [1.2, 4], [0, 4]]
+        room_map = perimeter.approve(self.scene, review(
+            room_shell_xy_m=[[0, 0], [5, 0], [5, 4], [0, 4]], exclusions_xy_m=[notch]))
+        self.assertEqual(len(room_map.exclusions), 1)
+
+    def test_operator_adds_and_dismisses_obstacles(self):
+        added = [[2, 2], [2.2, 2], [2.2, 2.2], [2, 2.2]]
+        room_map = perimeter.approve(self.scene, review(
+            added_obstacles_xy_m=[added], dismissed_footprints_xy_m=[[3.7, 1.7]]))
+        self.assertEqual(room_map.obstacles, [[tuple(p) for p in added]])
+        self.assertEqual(room_map.checks["dismissed_footprints_xy_m"], self.reference.obstacles)
+
+
+class Rooms(unittest.TestCase):
+    def test_doorway_closure_cuts_off_the_floor_beyond_it(self):
+        """The floor runs on through a doorway into a passage."""
+        scene = scene_of(level(0, 0, 2, 2, 0), level(0.5, 2, 1.5, 3, 0))
+        traced = [[0, 0], [2, 0], [2, 2], [1.5, 2], [1.5, 3], [0.5, 3], [0.5, 2], [0, 2]]
+        self.assertEqual(len(perimeter.outline(perimeter.survey(scene).floor)[0]), len(traced))
+        for door in ([[0.5, 2], [1.5, 2]], [[1.5, 2], [0.5, 2]]):
+            room_map = perimeter.approve(scene, square_review(
+                room_shell_xy_m=traced, closed_doorways_xy_m=[door]))
+            self.assertEqual(geometry.signed_area(room_map.shell), 4)
+            self.assertEqual(room_map.floor, room_map.shell)
+
+    def test_floor_is_chosen_below_the_ceiling_and_above_stray_triangles(self):
+        scene = scene_of(level(0, 0, 2, 2, 1.0), level(0, 0, 2, 2, 3.4),
+                         level(0, 0, 0.2, 0.2, 0.2), level(0.5, 0.5, 1, 1, 1.7))
+        self.assertAlmostEqual(perimeter.survey(scene).floor_elevation, 1.0)
+        self.assertAlmostEqual(perimeter.survey(scene, floor_elevation=3.4).floor_elevation, 3.4)
+        with self.assertRaisesRegex(perimeter.SurveyError, "no horizontal surface at"):
+            perimeter.survey(scene, floor_elevation=2.0)
+
+    def test_rising_surfaces_do_not_chain_into_the_floor(self):
+        """Steps 3 cm apart, each larger than the last, which would drag a
+        running average upwards."""
+        steps = [level(i, 0, i + 1, 2 ** i / 8, 0.029 * i) for i in range(6)]
+        room = perimeter.survey(scene_of(*steps), floor_elevation=0.0145)
+        self.assertEqual(len(room.levels), 3)
+        self.assertTrue(all(b.elevation - a.elevation > 0.03
+                            for a, b in zip(room.levels, room.levels[1:])))
+        self.assertEqual(max(p[0] for t in room.floor for p in t), 2)
+
+    def test_a_noisy_floor_is_one_floor(self):
+        scene = scene_of(level(0, 0, 1, 2, 0.0), level(1, 0, 1.5, 2, 0.02),
+                         level(1.5, 0, 2, 2, 0.035))
+        shell, holes = perimeter.outline(perimeter.survey(scene).floor)
+        self.assertEqual((shell, holes), (geometry.normalise(SQUARE), []))
+
+    def test_missing_floor_and_implausible_scale(self):
+        with self.assertRaisesRegex(perimeter.SurveyError, "floor"):
+            perimeter.survey(scene_of(upright((0, 0), (2, 0), 0, 2)))
+        with self.assertRaisesRegex(perimeter.SurveyError, "scale"):
+            perimeter.survey(scene_of(level(0, 0, 500, 400, 0)))
+
+    def test_narrow_legs_and_single_faces_are_kept(self):
+        """A table: four 2 cm legs under a top above the height band. And a
+        thin panel with no depth at all."""
+        legs = []
+        for x, y in ((0.8, 0.8), (1.2, 0.8), (0.8, 1.2), (1.2, 1.2)):
+            legs += upright((x, y), (x + 0.02, y), 0, 0.7)
+            legs += upright((x + 0.02, y), (x + 0.02, y + 0.02), 0, 0.7)
+        room = perimeter.survey(scene_of(level(0, 0, 2, 2, 0), legs,
+                                         level(0.8, 0.8, 1.22, 1.22, 0.72),
+                                         upright((1.6, 0.4), (1.6, 0.6), 0.1, 0.3)))
+        boxes = perimeter.footprints(room, geometry.normalise(SQUARE))
+        self.assertEqual(len(boxes), 5)
+        self.assertTrue(all(geometry.signed_area(box) > 0 for box in boxes))
+
+    def test_holes_are_reported(self):
+        ring = (level(0, 0, 2, 0.5, 0) + level(0, 1.5, 2, 2, 0)
+                + level(0, 0.5, 0.5, 1.5, 0) + level(1.5, 0.5, 2, 1.5, 0))
+        shell, holes = perimeter.outline(perimeter.survey(scene_of(ring)).floor)
+        self.assertEqual(shell, geometry.normalise(SQUARE))
+        self.assertEqual(holes, [[(0.5, 0.5), (1.5, 0.5), (1.5, 1.5), (0.5, 1.5)]])
+
+
+class Scale(unittest.TestCase):
+    def test_limit_is_the_greater_of_five_centimetres_and_two_percent(self):
+        for tape, limit in ((1.0, 0.05), (2.5, 0.05), (4.0, 0.08)):
+            self.assertAlmostEqual(perimeter.Span((0, 0), (tape, 0), tape).limit_m, limit)
+            self.assertTrue(perimeter.Span((0, 0), (tape + limit, 0), tape).ok)
+            self.assertFalse(perimeter.Span((0, 0), (tape - limit - 0.001, 0), tape).ok)
+
+    def test_needs_two_directions(self):
+        along = perimeter.Span((0, 0), (2, 0), 2)
+        self.assertFalse(perimeter.check_scale([along]).ok)
+        self.assertFalse(perimeter.check_scale(
+            [along, perimeter.Span((2, 1), (0, 1), 2)]).ok)
+        self.assertTrue(perimeter.check_scale([along, perimeter.Span((0, 0), (0, 3), 3)]).ok)
+        with self.assertRaises(perimeter.MapError):
+            perimeter.check_scale([perimeter.Span((0, 0), (0, 0), 1)])
+
+
+def run(*argv):
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stderr(err):
+        status = mapimport.main(list(argv), out)
+    return status, out.getvalue(), err.getvalue()
+
+
+class Command(unittest.TestCase):
+    def setUp(self):
+        self.root = tempfile.TemporaryDirectory()
+        self.addCleanup(self.root.cleanup)
+
+    def path(self, name):
+        return os.path.join(self.root.name, name)
+
+    def test_inspect_then_approve(self):
+        status, out, _ = run("inspect", FIXTURES, "--review-out", self.path("review.json"),
+                             "--svg", self.path("preview.svg"))
+        self.assertEqual(status, 0)
+        self.assertIn("<- floor", out)
+        self.assertIn("obstacle footprint: [[3.45, 1.45]", out)
+        status, _, err = run("approve", FIXTURES, self.path("review.json"),
+                             "--out", self.path("map.json"))
+        self.assertEqual(status, 1)  # not yet filled in
+        self.assertIn("map_id", err)
+        with open(self.path("review.json")) as handle:
+            filled = json.load(handle)
+        filled.update({key: value for key, value in review().items()
+                       if key != "room_shell_xy_m"})
+        with open(self.path("review.json"), "w") as handle:
+            json.dump(filled, handle)
+        status, out, err = run("approve", FIXTURES, self.path("review.json"),
+                               "--out", self.path("map.json"), "--svg", self.path("map.svg"))
+        self.assertEqual((status, err), (0, ""))
+        self.assertEqual(perimeter.load_map(self.path("map.json")).shell,
+                         perimeter.load_map(REFERENCE).shell)
+        for name in ("preview.svg", "map.svg"):
+            with open(self.path(name)) as handle:
+                self.assertTrue(handle.read().startswith("<svg"))
+
+    def test_check_scale(self):
+        status, out, _ = run("check-scale", REFERENCE, "--span", "0", "1", "5", "1", "5.04",
+                             "--span", "3", "0", "3", "4", "4.0")
+        self.assertEqual(status, 0)
+        self.assertIn("scale check: OK", out)
+        status, out, _ = run("check-scale", REFERENCE, "--span", "0", "1", "5", "1", "5.2",
+                             "--span", "3", "0", "3", "4", "4.0")
+        self.assertEqual(status, 1)
+        self.assertIn("scale check: FAIL", out)
+
+    def test_bad_input_is_reported_without_a_traceback(self):
+        status, out, err = run("inspect", self.path("absent.glb"))
+        self.assertEqual((status, out), (1, ""))
+        self.assertIn("no such file", err)
+
+
+if __name__ == "__main__":
+    unittest.main()

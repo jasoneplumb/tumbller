@@ -1,0 +1,315 @@
+"""What a scene says about a room, in the map frame (metres, +Z up, yaw
+counterclockwise from +X): floor planes, wall evidence, the floor's outline and
+the footprints of geometry in the robot's height band. These are proposals for
+the operator to review (map.py), not an approved map."""
+
+import math
+from collections import defaultdict
+from dataclasses import dataclass
+
+from . import geometry
+
+CELL_M = 0.05  # floor support and outline grid
+FLOOR_TILT_DEG = 10.0  # a support surface is this close to level
+WALL_TILT_DEG = 10.0  # a wall face is this close to vertical
+FLOOR_TOLERANCE_M = 0.03  # triangles of one level
+FLOOR_MIN_SHARE = 0.25  # of the largest level's area, to be chosen as the floor
+WALL_HEIGHTS_M = (0.3, 1.0, 1.8)
+HEIGHT_BAND_M = (0.02, 0.6)  # above the floor; the robot is not yet measured
+WALL_MARGIN_M = 0.05  # geometry this close to the shell is the wall itself
+MAX_EXTENT_M = 100.0
+THIN_M = 0.005  # half width given to a footprint with no area
+
+# Rotations from the asset's axes to the map's. "+y" is standard glTF; the
+# others correct an asset exported with a different up axis.
+UP_AXES = {
+    "+y": ((1, 0, 0), (0, 0, -1), (0, 1, 0)),
+    "-y": ((1, 0, 0), (0, 0, 1), (0, -1, 0)),
+    "+z": ((1, 0, 0), (0, 1, 0), (0, 0, 1)),
+    "-z": ((1, 0, 0), (0, -1, 0), (0, 0, -1)),
+}
+
+
+class SurveyError(Exception):
+    """Geometry that cannot be read as a room."""
+
+
+@dataclass(frozen=True)
+class Frame:
+    """The transform from glTF world coordinates to the map: rotate the up
+    axis onto +Z, scale, then move the local origin to `origin_xy`."""
+    up_axis: str = "+y"
+    scale: float = 1.0
+    origin_xy: tuple = (0.0, 0.0)
+
+    def matrix(self):
+        """Row-major 4x4 applied to a glTF point."""
+        if self.up_axis not in UP_AXES:
+            raise SurveyError("up axis %r; one of %s" % (self.up_axis, ", ".join(UP_AXES)))
+        if not 0 < self.scale < float("inf"):
+            raise SurveyError("scale %r must be positive" % self.scale)
+        offset = (-self.origin_xy[0], -self.origin_xy[1], 0.0)
+        rows = [[self.scale * v + 0.0 for v in row] + [offset[i] + 0.0]
+                for i, row in enumerate(UP_AXES[self.up_axis])]
+        return rows + [[0.0, 0.0, 0.0, 1.0]]
+
+    def apply(self, triangles):
+        rows = self.matrix()[:3]
+        return [tuple(tuple(r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + r[3] for r in rows)
+                      for p in triangle) for triangle in triangles]
+
+
+@dataclass(frozen=True)
+class Level:
+    """A horizontal surface: its area-weighted height and its area."""
+    elevation: float
+    area: float
+
+
+@dataclass
+class Survey:
+    frame: Frame
+    triangles: list  # in the map frame
+    levels: list  # every horizontal level, lowest first
+    floor_elevation: float
+    floor: list  # the floor's triangles, projected to XY
+    walls: list  # (height above floor, (x, y), (x, y)) cross-sections
+
+
+def _tilt(triangle):
+    """(cosine of the angle between the face and level, area)."""
+    a, b, c = triangle
+    u = [b[i] - a[i] for i in range(3)]
+    v = [c[i] - a[i] for i in range(3)]
+    normal = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+    length = math.hypot(*normal)
+    if length < 1e-12:
+        return None, 0.0
+    return abs(normal[2]) / length, length / 2
+
+
+def _levels(flat):
+    """Group (height, area, triangle) into levels, each spanning at most
+    FLOOR_TOLERANCE_M from its lowest triangle, so a slope cannot chain into
+    one level."""
+    groups = []  # [lowest height, area-weighted height sum, area]
+    for height, area, _ in sorted(flat, key=lambda item: item[0]):
+        if not groups or height - groups[-1][0] > FLOOR_TOLERANCE_M:
+            groups.append([height, 0.0, 0.0])
+        groups[-1][1] += height * area
+        groups[-1][2] += area
+    return [Level(total / area, area) for _, total, area in groups]
+
+
+def _section(triangle, z):
+    """The segment where the triangle meets height z, or None."""
+    found = []
+    for a, b in zip(triangle, triangle[1:] + triangle[:1]):
+        if (a[2] - z) * (b[2] - z) < 0 or a[2] == z != b[2]:
+            t = (z - a[2]) / (b[2] - a[2])
+            found.append((a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])))
+    return (found[0], found[1]) if len(found) == 2 else None
+
+
+def survey(scene, frame=Frame(), floor_elevation=None):
+    """The `Survey` of a `gltf.Scene`. The floor is the lowest level with at
+    least FLOOR_MIN_SHARE of the largest level's area, unless
+    `floor_elevation` names one."""
+    triangles = frame.apply(scene.triangles())
+    coordinates = [p for triangle in triangles for p in triangle]
+    for axis in range(3):
+        values = [p[axis] for p in coordinates]
+        if max(values) - min(values) > MAX_EXTENT_M:
+            raise SurveyError("the scene spans over %g m; check the scale" % MAX_EXTENT_M)
+    level_cos = math.cos(math.radians(FLOOR_TILT_DEG))
+    wall_cos = math.sin(math.radians(WALL_TILT_DEG))
+    flat, upright = [], []
+    for triangle in triangles:
+        tilt, area = _tilt(triangle)
+        if tilt is None:
+            continue
+        if tilt >= level_cos:
+            flat.append((sum(p[2] for p in triangle) / 3, area, triangle))
+        elif tilt <= wall_cos:
+            upright.append(triangle)
+    levels = _levels(flat)
+    if not levels:
+        raise SurveyError("no horizontal surface to take as the floor")
+    if floor_elevation is None:
+        largest = max(level.area for level in levels)
+        chosen = next(level for level in levels if level.area >= FLOOR_MIN_SHARE * largest)
+    else:
+        chosen = min(levels, key=lambda level: abs(level.elevation - floor_elevation))
+        if abs(chosen.elevation - floor_elevation) > FLOOR_TOLERANCE_M:
+            raise SurveyError("no horizontal surface at %g m" % floor_elevation)
+    elevation = chosen.elevation
+    # By distance from the chosen height, not by level: a noisy floor that
+    # straddles two levels is still one floor.
+    floor = [tuple((p[0], p[1]) for p in triangle) for height, _, triangle in flat
+             if abs(height - elevation) <= FLOOR_TOLERANCE_M]
+    walls = []
+    for height in WALL_HEIGHTS_M:
+        for triangle in upright:
+            segment = _section(triangle, elevation + height)
+            if segment:
+                walls.append((height,) + segment)
+    return Survey(frame, triangles, levels, elevation, floor, walls)
+
+
+# --- Floor support and outline ----------------------------------------------
+
+def centre(cell):
+    return ((cell[0] + 0.5) * CELL_M, (cell[1] + 0.5) * CELL_M)
+
+
+def cell_span(low, high):
+    """Indices of the cells whose centres lie from `low` to `high`."""
+    return range(math.ceil(low / CELL_M - 0.5 - 1e-6), math.floor(high / CELL_M - 0.5 + 1e-6) + 1)
+
+
+def floor_cells(floor):
+    """The cells whose centre a floor triangle covers."""
+    cells = set()
+    for a, b, c in floor:
+        sign = 1 if geometry.cross(a, b, c) >= 0 else -1
+        for i in cell_span(min(a[0], b[0], c[0]), max(a[0], b[0], c[0])):
+            for j in cell_span(min(a[1], b[1], c[1]), max(a[1], b[1], c[1])):
+                p = centre((i, j))
+                if all(sign * geometry.cross(u, v, p) >= -1e-6
+                       for u, v in ((a, b), (b, c), (c, a))):
+                    cells.add((i, j))
+    return cells
+
+
+def _neighbours(cell):
+    i, j = cell
+    return ((i + 1, j), (i, j + 1), (i - 1, j), (i, j - 1))
+
+
+def _regions(cells):
+    remaining = set(cells)
+    while remaining:
+        region = {remaining.pop()}
+        queue = list(region)
+        while queue:
+            for near in _neighbours(queue.pop()):
+                if near in remaining:
+                    remaining.remove(near)
+                    region.add(near)
+                    queue.append(near)
+        yield region
+
+
+def _loops(region):
+    """The region's boundary as loops of grid corners, interior on the left:
+    the outline runs counterclockwise and holes clockwise."""
+    ahead = defaultdict(list)
+    for i, j in region:
+        corners = ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))
+        for side, near in enumerate(((i, j - 1), (i + 1, j), (i, j + 1), (i - 1, j))):
+            if near not in region:
+                ahead[corners[side]].append(corners[(side + 1) % 4])
+    loops = []
+    while ahead:
+        start = here = min(ahead)
+        previous = None
+        loop = []
+        while True:
+            options = ahead[here]
+            if len(options) > 1 and previous:
+                # Two cells meet only at this corner: turn left, which keeps
+                # each loop from crossing itself.
+                dx, dy = here[0] - previous[0], here[1] - previous[1]
+                step = (here[0] - dy, here[1] + dx)
+                following = step if step in options else options[0]
+            else:
+                following = options[0]
+            options.remove(following)
+            if not options:
+                del ahead[here]
+            loop.append(here)
+            previous, here = here, following
+            if here == start:
+                break
+        loops.append(loop)
+    return loops
+
+
+def outline(floor):
+    """(outline, holes) of the largest connected floor region, to CELL_M."""
+    regions = list(_regions(floor_cells(floor)))
+    if not regions:
+        raise SurveyError("the floor covers no grid cell")
+    largest = max(regions, key=lambda region: (len(region), min(region)))
+    polygons = [geometry.drop_collinear([(i * CELL_M, j * CELL_M) for i, j in loop])
+                for loop in _loops(largest)]
+    outer = max(polygons, key=geometry.signed_area)
+    holes = [geometry.normalise(p) for p in polygons if p is not outer]
+    return geometry.normalise(outer), sorted(holes)
+
+
+# --- Obstacle footprints ----------------------------------------------------
+
+def _clip(polygon, z, keep_above):
+    """The part of a 3D polygon on one side of height z."""
+    result = []
+    for a, b in zip(polygon, polygon[1:] + polygon[:1]):
+        a_in = a[2] >= z if keep_above else a[2] <= z
+        b_in = b[2] >= z if keep_above else b[2] <= z
+        if a_in:
+            result.append(a)
+        if a_in != b_in:
+            t = (z - a[2]) / (b[2] - a[2])
+            result.append(tuple(a[i] + t * (b[i] - a[i]) for i in range(3)))
+    return result
+
+
+def _reaches_into(points, shell, margin):
+    """Whether the outline of `points` goes farther than `margin` inside."""
+    samples = [(sum(p[0] for p in points) / len(points), sum(p[1] for p in points) / len(points))]
+    for a, b in geometry.edges(points):
+        steps = max(1, math.ceil(math.dist(a, b) / max(margin, CELL_M)))
+        samples.extend((a[0] + (b[0] - a[0]) * i / steps, a[1] + (b[1] - a[1]) * i / steps)
+                       for i in range(steps))
+    return any(geometry.inside(p, shell) and geometry.boundary_distance(p, shell) > margin
+               for p in samples)
+
+
+def footprints(room, shell, band=HEIGHT_BAND_M, wall_margin=WALL_MARGIN_M):
+    """Convex footprints of connected geometry that stands in the height band
+    inside the shell. Geometry within `wall_margin` of the shell is the wall."""
+    low, high = room.floor_elevation + band[0], room.floor_elevation + band[1]
+    parent = {}
+
+    def root(key):
+        while parent.setdefault(key, key) != key:
+            parent[key] = parent[parent[key]]
+            key = parent[key]
+        return key
+
+    pieces = []
+    for triangle in room.triangles:
+        heights = [p[2] for p in triangle]
+        if max(heights) < low or min(heights) > high:
+            continue
+        clipped = _clip(_clip(list(triangle), low, True), high, False)
+        points = [(p[0], p[1]) for p in clipped]
+        if not points or not _reaches_into(points, shell, wall_margin):
+            continue
+        keys = [tuple(round(v, 3) for v in p) for p in triangle]
+        for key in keys[1:]:
+            parent[root(key)] = root(keys[0])
+        pieces.append((keys[0], points))
+    groups = defaultdict(list)
+    for key, points in pieces:
+        groups[root(key)].extend(geometry.point(p) for p in points)
+    result = []
+    for points in groups.values():
+        hull = geometry.convex_hull(points)
+        if len(hull) < 3 or geometry.signed_area(hull) < THIN_M * THIN_M:
+            # A single face or a post thinner than the map's precision still
+            # has to show up as something to avoid.
+            hull = geometry.convex_hull([(x + dx, y + dy) for x, y in hull
+                                         for dx in (-THIN_M, THIN_M) for dy in (-THIN_M, THIN_M)])
+        result.append(geometry.normalise(hull))
+    return sorted(result)

@@ -89,7 +89,7 @@ no comments.
 | `core/` | Control core: estimator and controller plugin interfaces, the control loop, a cascaded PID, a complementary filter, the wander and follow behaviours, the flight record's encoding, the link watchdog, the status LEDs' colours, the mode button's debounce and press map, the phone app's commands and the lie-down, and the robot's measured dimensions shared with `sim/`. Plain C11 with no hardware dependencies. |
 | `sim/` | Host-only plant model, and tests of the core: closed-loop against the model, and against logs from `data/`. |
 | `fw/` | Bare-metal firmware for the ATmega328P. No Arduino core. |
-| `tools/` | Host tool for telemetry, timed command runs and measurements; fitting the plant to the logs and choosing gains on it. |
+| `tools/` | Host tool for telemetry, timed command runs and measurements; fitting the plant to the logs and choosing gains on it; importing a room scan for [perimeter navigation](perimeter/map-and-route.md#the-importer) (`mapimport.py`, `perimeter/`). |
 | `data/` | Logs recorded from the robot. |
 | `firmware/stock/` | Checksums of the firmware the board shipped with. `scripts/stock.sh backup` reads your board's copy into it; the image itself is not committed. |
 | `firmware/elegoo-v1.1/` | The board's full pin map and which pins our firmware uses, with the provenance and checksums of ELEGOO's published reference material (stock source, pin table, schematic, chip datasheets, lessons, 3D models). `scripts/fetch-elegoo.sh` downloads that material; it is not committed. See [its README](../firmware/elegoo-v1.1/README.md). |
