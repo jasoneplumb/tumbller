@@ -22,7 +22,7 @@ BUILD ?= build
 PORT ?= /dev/cu.usbserial-1420
 
 CORE := core/control.c core/ctrl_pid.c core/est_complementary.c core/wander.c core/follow.c core/record.c core/link.c core/status.c core/button.c core/line.c core/app.c
-CORE_H := core/control.h core/robot.h core/wander.h core/follow.h core/record.h core/link.h core/status.h core/button.h core/line.h core/app.h
+CORE_H := core/control.h core/robot.h core/wander.h core/follow.h core/record.h core/link.h core/status.h core/button.h core/line.h core/app.h core/edge.h
 FW := fw/main.c fw/uart.c fw/tick.c fw/imu.c fw/encoder.c fw/battery.c fw/motor.c fw/sensors.c fw/ultrasonic.c fw/ir.c fw/leds.c fw/button.c
 WARN := -Wall -Wextra -Werror -Wpedantic -Wshadow
 # Host only: on the AVR double is 32-bit and avr-libc's float functions are

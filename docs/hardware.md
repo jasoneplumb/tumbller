@@ -106,6 +106,22 @@ The balance gains changed again later, for the robot with a phone on top
 Not yet checked: the battery reading against a meter. The battery pin, divider
 ratio and ADC reference come from Elegoo's published source.
 
+### Spurious edges at motor switching
+
+Switching a motor on or off rings the encoder lines. On 2026-12-07, with the
+robot on its back and both wheels gripped still, `m 1000 1000 1000` then
+`m 2000 2000 500` counted 0.23 rad on the left and 0.65 rad on the right,
+up to 31 edges at a single switch and almost none in steady drive
+(`data/stalled-wheels-usb-2026-12-07.csv`, #25). Balancing, the drive
+changes sign several times a second, so the count ran ahead of the ground:
+the logged travel read up to 19 cm long against a tape, and the robot,
+driving back to correct travel it had not made, came to rest up to 9 cm
+short of a commanded point. The firmware now counts an edge only if the
+line has changed level since the last counted edge and at least 150 us has
+passed (`core/edge.h`): a burst shorter than that counts at most once. An
+RC filter on each line (about 1 kOhm and 10 nF) would stop the ringing
+at the source; none is fitted.
+
 ## Stock firmware backup
 
 ELEGOO's firmware is not in this repository. Back up your own board before the
