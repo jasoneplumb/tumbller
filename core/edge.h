@@ -8,7 +8,8 @@
  * that counted, and at least TB_EDGE_MIN_US after it. No real edge is that
  * close: free-running on a full pack, a wheel turns at most about
  * 8.4 V / 0.257 V s/rad (motor_k, measured: sim/plant.h) = 33 rad/s, an edge
- * every 330 us at 576 per turn, 2.2 times the window. A burst of ringing counts at most once: the first edge that
+ * every 330 us at 576 per turn, 1.3 times the window; balancing and driving,
+ * the wheels stay under about 20 rad/s, an edge every 545 us or more. A burst of ringing counts at most once: the first edge that
  * reads a changed level. The count follows the line's level, so an edge
  * counted in error is taken back by the real edge after it, which then reads
  * the level already held and does not count.
@@ -22,7 +23,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define TB_EDGE_MIN_US 150U
+/* 150 us left most of the counts in place: with the wheels held still, 0.22
+ * rad left and 0.33 rad right in one switching test, against 0.00 and 0.13
+ * at 250 us (#25). The bursts last between the two. */
+#define TB_EDGE_MIN_US 250U
 
 typedef struct {
     uint32_t last_us; /* when the last counted edge came, us */

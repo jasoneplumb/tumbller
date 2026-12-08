@@ -117,10 +117,14 @@ changes sign several times a second, so the count ran ahead of the ground:
 the logged travel read up to 19 cm long against a tape, and the robot,
 driving back to correct travel it had not made, came to rest up to 9 cm
 short of a commanded point. The firmware now counts an edge only if the
-line has changed level since the last counted edge and at least 150 us has
-passed (`core/edge.h`): a burst shorter than that counts at most once. An
-RC filter on each line (about 1 kOhm and 10 nF) would stop the ringing
-at the source; none is fitted.
+line has changed level since the last counted edge and at least 250 us has
+passed (`core/edge.h`): a burst shorter than that counts at most once. That
+was 150 us at first, which left 0.22 and 0.33 rad in the same test; at
+250 us, 0.00 and 0.13 rad (`data/stalled-wheels-edge250-usb-2026-12-08.csv`):
+the bursts mostly last between the two. The right wheel's line (D4, a
+pin-change interrupt) still has some longer than that. An RC filter on each
+line (about 1 kOhm and 10 nF) would stop the ringing at the source; none is
+fitted.
 
 ## Stock firmware backup
 
