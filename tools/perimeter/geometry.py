@@ -63,6 +63,18 @@ def segments_cross(a, b, c, d):
             and min(d3, d4) < -TOUCH and max(d3, d4) > TOUCH)
 
 
+def segment_gap(a, b, c, d):
+    """Distance between two segments."""
+    if segments_cross(a, b, c, d):
+        return 0.0
+    return min(segment_distance(a, c, d), segment_distance(b, c, d),
+               segment_distance(c, a, b), segment_distance(d, a, b))
+
+
+def midpoint(a, b):
+    return ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+
+
 def is_simple(polygon):
     """At least three distinct vertices, some area, no self-intersection."""
     if len(polygon) < 3 or abs(signed_area(polygon)) <= TOUCH:
@@ -74,9 +86,7 @@ def is_simple(polygon):
             c, d = sides[j]
             if j == i + 1 or (i == 0 and j == count - 1):
                 continue
-            if (segments_cross(a, b, c, d)
-                    or min(segment_distance(a, c, d), segment_distance(b, c, d),
-                           segment_distance(c, a, b), segment_distance(d, a, b)) <= TOUCH):
+            if segment_gap(a, b, c, d) <= TOUCH:
                 return False
     return True
 
