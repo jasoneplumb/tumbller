@@ -24,7 +24,7 @@
 #include <stdint.h>
 
 /* 150 us left most of the counts in place: with the wheels held still, 0.22
- * rad left and 0.33 rad right in one switching test, against 0.00 and 0.13
+ * rad left and 0.33 rad right in one switching test, against 0.00 and 0.14
  * at 250 us (#25). The bursts last between the two. */
 #define TB_EDGE_MIN_US 250U
 
