@@ -251,3 +251,14 @@ Checks of the defaults from #22 for #11, 2026-12-07: no phone, a hard-wood bench
 | `newfw-standup-lift-ble-2026-12-07-run2.csv` | The same from the bench leg: the operator measured it go from 4 to 12 cm from the leg, against about 0.4 rad (1.3 cm) of logged wheel travel. Held 12-38 s: tilt SD 0.46 deg, drive median 0.50 V, peak 1.10 V. Battery 8.019-8.134 V. The time limit ended it as it was lifted. |
 | `newfw-lift-swing-ble-2026-12-07.csv` | `b 60`, lifted at once and held at the balance angle (tilt within 0.05 deg of the trim, no drive) until 51 s, then swung gently, about ±1.5 deg: wheels to 4-13 rad/s, drive to 3.5 V, under the limit, so no stop before the time limit. Battery 8.004-8.126 V. |
 | `newfw-lift-swing-ble-2026-12-07-run2.csv` | `b 60`, armed at 3.6 s, lifted and swung about ±20-30 deg at about 2 Hz from 9.4 s: the drive at the 6 V limit in 5 of 8 samples to 11.0 s, dipping to 0.6 V between; the saturation stop at 11.2 s. Battery 7.559-8.119 V. |
+
+Distance checks for #11, 2026-12-07, on `mainline` `10c897d`: over Bluetooth at 9600 (5 reports a second), battery on, on the floor beside a tape measure. Recorded with 576 encoder edges per turn; distances below take the wheel radius as 32.5 mm. For the drives, `v 6000`, `b 30` or `b 45`, and `d ±100 0 3000` (0.1 m/s for 3 s, a 30 cm hold point); the operator read where the robot came to rest on the tape. With the phone mounted, Bluetooth connected only once the phone's own Bluetooth was off. The account is in [docs/behaviour.md](../docs/behaviour.md).
+
+| File | What it is |
+| --- | --- |
+| `encoder-tape-push-ble-2026-12-07.csv` | Motors off, pushed 50 cm by hand along the tape. Battery 8.073-8.119 V. Logged 53.3 / 54.8 cm left / right. |
+| `encoder-tape-push-ble-2026-12-07-run2.csv` | The same push, 50 cm. Battery 8.057-8.111 V. Logged 59.7 / 59.3 cm: with no drive the single-channel encoders cannot subtract a roll back, so hand pushes do not calibrate the scale. The link dropped at 47.3 s. |
+| `drive-tape-ble-2026-12-07.csv` | No phone, `d 100 0 3000` at 8 s. Battery 7.935-8.103 V. Peak 42.6 cm, settled 29.8 cm logged; 30 cm on the tape. |
+| `drive-tape-phone-ble-2026-12-07.csv` | Phone mounted, forward at 8 s and back at 20 s. Battery 7.958-8.126 V. Forward 29 cm on the tape (32.8 logged), peak 42.3; back 26 cm (27.1 logged), 12 cm past. |
+| `drive-tape-phone-ble-2026-12-07-run2.csv` | The same. Battery 7.965-8.088 V. Forward 24 cm (23.7 logged), back 24 cm (24.5 logged): about 6 cm short of the hold point both ways, overshoot about 2 cm. |
+| `drive-tape-phone-ble-2026-12-07-run3.csv` | The same. Battery 7.858-8.088 V. Forward 28 cm (34.5 logged), back 27 cm (31.2 logged), overshoot 2-4 cm. Ended on the saturation stop as the operator took hold. |
