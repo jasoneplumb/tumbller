@@ -56,6 +56,23 @@ Store a single ordered, closed path and derive the opposite direction by reversi
 
 The Mac follows the active segment using the iPhone-derived axle pose, a short forward lookahead, and bounded forward speed and yaw-rate requests. Apply rate limits through corners. Recheck the upcoming swept corridor and required stopping distance on each control update. At a stop, command zero forward speed and zero turn rate while the robot continues balancing. The existing timed drive and link watchdog provide independent expiry. Reaching a zero setpoint can still involve movement during settling, which is included when measuring the stop envelope. [Firmware drive interface](https://github.com/jasoneplumb/tumbller/blob/2ed189e20b8999b8e46dc2b88c88fe3e8cb10b97/fw/main.c#L23) · [Watchdog and BLE telemetry](https://github.com/jasoneplumb/tumbller/blob/2ed189e20b8999b8e46dc2b88c88fe3e8cb10b97/docs/host-tool.md#over-bluetooth)
 
+## The route planner
+
+`tools/routeplan.py` plans the loop on an approved map. It has been tested on synthetic geometry only, and the footprint radius and error allowance have no defaults because neither has been measured on the loaded robot. A route and preview made from a scan are private, like the map.
+
+```sh
+tools/routeplan.py map.json --footprint-radius R --error-allowance E --out route.json --svg route.svg
+```
+
+- The axle centre stays at least footprint radius + error allowance + standoff (default 0.15 m) from walls, doorway closures, obstacles and exclusions. The standoff applies to obstacles as well as walls.
+- Corners are not rounded: each is a stop and turn in place.
+- The map's start must be within 5 cm of the loop, with its heading within 5° of the counterclockwise direction there and 0.3 m of straight loop on both sides (`--start-run`). The error message gives the nearest loop point.
+- Where an obstruction takes the loop off the line along the walls, the report names it, the stretch of wall, and the lengths skipped and driven instead. Wall that the clearance cuts off altogether is reported as not covered. Either way the route is written only with `--accept-bypass`, after looking at the preview (exit status 2 without it).
+- The route file holds both directions and records the clearance values and a hash of the map geometry.
+- Ordered progress (`perimeter.Progress`) searches only from the progress already made to 0.3 m ahead, ignores poses more than 0.15 m off the loop, and completes within 0.15 m and 15° of the start after the whole loop.
+
+Limits: corners of slanted or irregular geometry are kept a little farther off than the offset; a passage exactly twice the offset wide counts as closed; wall counts as reached when the loop passes within 1.41 times the offset (plus 5 cm) on its room side, so sharp corners are reported as not covered.
+
 ## Detour around a new obstruction
 
 Fuse fresh phone depth into a small XY occupancy grid, with a 0.05 m candidate cell size to validate on real returns. Use calibrated camera intrinsics and frame-synchronous camera pose. Use occupied, observed free, and unknown states for live observations. Mark credible nonfloor returns in the robot's swept height band as occupied. Derive observed-free cells from valid line of sight and positive floor support at the relevant heights and distances. Apply a per-cell age limit measured for the intended speed and environment. Previously seen cells under or beside the robot carry forward only while their age and pose uncertainty fit the tested allowance. Low-confidence, occluded, and expired data remain unknown. A missing ultrasonic echo or unobserved cell cannot clear a corridor. Use the stock front ultrasonic and binary IR readings as independent vetoes and phone depth to establish the geometry of a bypass. [Apple ARKit scene depth](https://developer.apple.com/documentation/arkit/arframe/scenedepth) · [Tumbller obstacle tests](https://github.com/jasoneplumb/tumbller/blob/2ed189e20b8999b8e46dc2b88c88fe3e8cb10b97/docs/behaviour.md#wander)
