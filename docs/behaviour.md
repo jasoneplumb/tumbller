@@ -129,6 +129,29 @@ Checked on the board on 2026-11-16:
   leg had also stopped short of its 3.5 rad target. A speed-loop integral
   of about 0.5 V for a 6 cm error, near the wheels' starting voltage, is one
   suspect; the trim tracking while the target is zero is another.
+- Loaded on the floor with the 250 us encoder filter, 2026-12-08 (#11,
+  #25; logs under "Floor checks for #11" in `data/README.md`). The phone and
+  its mount weigh 289 g together, 102 g more than the 187 g the loaded gains
+  were designed around. Standing up from its stand, the robot held for 30 s
+  at a tilt SD of 0.55 degrees with a 0.75 V median drive, creeping 5 to 7 cm
+  forward, then made four 0.3 rad/s, 1.5 s turns within 1.6 degrees of tilt
+  and 1.74 V, turning 21 to 27 degrees by the gyro against 26 asked. Three
+  0.1 m/s, 3 s drives each way then followed, two filmed side-on beside the
+  robot. Measured from the video, it came to rest 20.5 and 28.3 cm along a
+  30 cm command, so 2 to 10 cm short, after going 6 to 13 cm past its resting
+  point forward and 5 to 8 cm back. The logged distance read 1.19 and 1.11
+  times the video's, on both wheels alike, and the operator's tape readings
+  in the unfilmed run gave about 1.15: the encoders still over-read under
+  drive by 10 to 20%. One scale factor fits a whole run closely, which points
+  at the count per turn or the wheel radius more than at bursts; the tyre
+  measured about 70 mm across in the video against the 65 mm assumed, which
+  would act the other way. Not yet explained. The turn angles are the gyro's
+  own, not an independent measurement. Bluetooth connected in 4 of 9 tries
+  that evening, with the module advertising throughout, and a power cycle
+  did not always clear it; one run went over USB.
+  Still to check for #11: a higher speed, a stop on loss of command, the
+  enclosure dimensions and sensor positions, and the phone's registration,
+  which waits on the phone app.
 
 Driving and turning on the ground, checked on 2026-11-17 and 2026-11-23 at a
 6 V limit (logs in `data/`). Speeds and distances are in true units, 1.545
