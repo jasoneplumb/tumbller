@@ -44,6 +44,8 @@ def read_selection(args):
         data = roommap.read_json(args.room_file)
         if isinstance(data, dict):
             data = data.get("room_selection_xy_m")
+        if data is None:
+            raise perimeter.MapError("%s holds no room polygon" % args.room_file)
         return roommap.room_selection(data)
     return None
 
@@ -161,7 +163,8 @@ def main(argv=None, out=None):
     sub.add_argument("--room", type=float, nargs=4, metavar=("X0", "Y0", "X1", "Y1"),
                      help="take the room from the scan: a box in map coordinates "
                      "(after --up-axis, --scale and --origin)")
-    sub.add_argument("--room-file", help="the room as a polygon: a JSON list of [x, y]")
+    sub.add_argument("--room-file", help="the room as a polygon: a JSON list of [x, y], "
+                     "or an object with it as room_selection_xy_m")
     sub.set_defaults(func=cmd_inspect)
 
     sub = commands.add_parser("approve", help="the map from a filled-in review")

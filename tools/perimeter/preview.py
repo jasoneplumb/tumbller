@@ -61,7 +61,8 @@ def svg(room, shell, obstacles=(), exclusions=(), doorways=(), start=None, yaw=N
     """The SVG text. `room` is a `survey.Survey`; `start` and `yaw` draw the
     start pose. `selection` (dotted) is the room taken from the whole scan and
     `openings` (green) are where it cuts through floor."""
-    canvas = _Canvas([p for triangle in room.floor for p in triangle] + list(shell))
+    canvas = _Canvas([p for triangle in room.floor for p in triangle] + list(shell)
+                     + list(selection or ()))
     for triangle in room.floor:
         canvas.polygon(triangle, 'fill="#e9eeeb"')
     for _, a, b in room.walls:

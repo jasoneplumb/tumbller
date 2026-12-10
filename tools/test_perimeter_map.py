@@ -433,6 +433,19 @@ class SelectRoom(unittest.TestCase):
                              "--room-file", self.path("none.json"))
         self.assertEqual(status, 1)
         self.assertIn("not both", err)
+        with open(self.path("empty.json"), "w") as handle:
+            json.dump({"room_selection_xy_m": None}, handle)
+        status, _, err = run("inspect", self.source, "--room-file", self.path("empty.json"))
+        self.assertEqual(status, 1)
+        self.assertIn("holds no room polygon", err)
+
+    def test_preview_frames_a_selection_larger_than_the_scan(self):
+        run("inspect", self.source, "--room", "-0.5", "-0.5", "4", "3.5",
+            "--svg", self.path("p.svg"))
+        with open(self.path("p.svg")) as handle:
+            text = handle.read()
+        height = float(text.split('height="')[1].split('"')[0])
+        self.assertGreaterEqual(height, (3.5 + 0.5 + 0.6) * 120 - 1)
 
     def test_approval_refuses_a_shell_outside_the_selection(self):
         whole = [[0, 0], [8.1, 0], [8.1, 3], [0, 3]]
