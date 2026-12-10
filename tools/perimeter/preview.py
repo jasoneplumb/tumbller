@@ -56,16 +56,24 @@ class _Canvas:
         return "\n".join(self.lines + ["</svg>"]) + "\n"
 
 
-def svg(room, shell, obstacles=(), exclusions=(), doorways=(), start=None, yaw=None):
+def svg(room, shell, obstacles=(), exclusions=(), doorways=(), start=None, yaw=None,
+        selection=None, openings=()):
     """The SVG text. `room` is a `survey.Survey`; `start` and `yaw` draw the
-    start pose."""
-    canvas = _Canvas([p for triangle in room.floor for p in triangle] + list(shell))
+    start pose. `selection` (dotted) is the room taken from the whole scan and
+    `openings` (green) are where it cuts through floor."""
+    canvas = _Canvas([p for triangle in room.floor for p in triangle] + list(shell)
+                     + list(selection or ()))
     for triangle in room.floor:
         canvas.polygon(triangle, 'fill="#e9eeeb"')
     for _, a, b in room.walls:
         canvas.line((a, b), 'stroke="#8aa0a8" stroke-width="1"')
     canvas.polygon(shell, 'fill="none" stroke="#135f8c" stroke-width="2"')
     canvas.obstructions(obstacles, exclusions, doorways)
+    if selection:
+        canvas.polygon(selection, 'fill="none" stroke="#7b4ea3" stroke-width="2" '
+                                  'stroke-dasharray="2 5"')
+    for opening in openings:
+        canvas.line(opening, 'stroke="#1f7a4d" stroke-width="5"')
     if start is not None:
         tip = (start[0] + 0.25 * math.cos(yaw), start[1] + 0.25 * math.sin(yaw))
         canvas.dot(start, 'fill="#1f3439"')
@@ -73,6 +81,9 @@ def svg(room, shell, obstacles=(), exclusions=(), doorways=(), start=None, yaw=N
     levels = ", ".join("%.2f m (%.1f m2)" % (level.elevation, level.area)
                        for level in room.levels)
     canvas.text(1, "floor %.2f m; horizontal levels: %s" % (room.floor_elevation, levels))
+    if selection:
+        canvas.text(2, "room selection (dotted); %d openings through floor (green)"
+                    % len(openings))
     return canvas.svg()
 
 

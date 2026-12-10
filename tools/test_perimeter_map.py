@@ -6,6 +6,7 @@ import io
 import json
 import math
 import os
+import struct
 import sys
 import tempfile
 import unittest
@@ -303,6 +304,161 @@ class Command(unittest.TestCase):
         status, out, err = run("inspect", self.path("absent.glb"))
         self.assertEqual((status, out), (1, ""))
         self.assertIn("no such file", err)
+
+
+def write_glb(path, triangles):
+    """A self-contained .glb of non-indexed triangles, in glTF coordinates."""
+    data = b"".join(struct.pack("<3f", *p) for t in triangles for p in t)
+    doc = json.dumps({
+        "asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}],
+        "nodes": [{"mesh": 0}],
+        "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],
+        "accessors": [{"bufferView": 0, "componentType": 5126, "type": "VEC3",
+                       "count": 3 * len(triangles)}],
+        "bufferViews": [{"buffer": 0, "byteLength": len(data)}],
+        "buffers": [{"byteLength": len(data)}]}).encode()
+    doc += b" " * (-len(doc) % 4)
+    body = (struct.pack("<I4s", len(doc), b"JSON") + doc
+            + struct.pack("<I4s", len(data), b"BIN\0") + data)
+    with open(path, "wb") as handle:
+        handle.write(struct.pack("<4sII", b"glTF", 2, 12 + len(body)) + body)
+
+
+def two_rooms():
+    """Two 4 m x 3 m rooms side by side, a table in each, and floor only in
+    the doorway between them (the wall has no floor under it)."""
+    return (level(0, 0, 4, 3, 0) + level(4.1, 0, 8.1, 3, 0) + level(4, 1, 4.1, 2, 0)
+            + upright((4.05, 0), (4.05, 1), 0, 2) + upright((4.05, 2), (4.05, 3), 0, 2)
+            + level(1, 1, 1.5, 1.5, 0.3) + level(6, 1, 6.5, 1.5, 0.3))
+
+
+ROOM_A = [[0, 0], [4, 0], [4, 3], [0, 3]]
+DOOR = [[4, 1], [4, 2]]
+DOOR_PTS = [(4.0, 1.0), (4.0, 2.0)]
+
+
+class SelectRoom(unittest.TestCase):
+    """A whole-floor scan with two rooms: one is inspected and approved."""
+
+    def setUp(self):
+        self.root = tempfile.TemporaryDirectory()
+        self.addCleanup(self.root.cleanup)
+        self.source = os.path.join(self.root.name, "floor.glb")
+        write_glb(self.source, two_rooms())
+        self.scene = perimeter.load_scene(self.source)
+        self.floor = perimeter.survey(self.scene).floor
+        self.box = geometry.normalise([(-0.5, -0.5), (4, -0.5), (4, 3.5), (-0.5, 3.5)])
+
+    def path(self, name):
+        return os.path.join(self.root.name, name)
+
+    def test_without_a_selection_the_whole_floor_is_one_shell(self):
+        shell, _ = perimeter.outline(self.floor)
+        self.assertEqual(max(p[0] for p in shell), 8.1)
+
+    def test_selection_gives_one_room_and_its_opening(self):
+        shell, holes = perimeter.outline(self.floor, self.box)
+        self.assertEqual((shell, holes), (geometry.normalise(ROOM_A), []))
+        self.assertEqual(perimeter.openings(self.floor, self.box), [DOOR_PTS])
+        other = geometry.normalise([(4.1, -1), (9, -1), (9, 4), (4.1, 4)])
+        self.assertEqual(perimeter.outline(self.floor, other)[0],
+                         geometry.normalise([[4.1, 0], [8.1, 0], [8.1, 3], [4.1, 3]]))
+
+    def test_openings_are_taken_from_a_polygon_too(self):
+        chamfered = geometry.normalise([(-1, -1), (4, -1), (4, 4), (0, 4), (-1, 3)])
+        self.assertEqual(perimeter.openings(self.floor, chamfered), [DOOR_PTS])
+        self.assertEqual(perimeter.outline(self.floor, chamfered)[0],
+                         geometry.normalise(ROOM_A))
+
+    def test_selection_that_misses_the_floor_is_refused(self):
+        with self.assertRaisesRegex(perimeter.SurveyError, "covers no floor"):
+            perimeter.outline(self.floor, roommap_box(20, 20, 21, 21))
+
+    def test_footprints_are_those_of_the_selected_room(self):
+        room = perimeter.survey(self.scene)
+        shell, _ = perimeter.outline(room.floor, self.box)
+        boxes = perimeter.footprints(room, shell)
+        self.assertEqual(len(boxes), 1)
+        self.assertEqual(boxes[0][0], (1, 1))
+
+    def test_inspect_shows_the_selection_and_approve_reproduces_it(self):
+        status, out, _ = run("inspect", self.source, "--room", "-0.5", "-0.5", "4", "3.5",
+                             "--review-out", self.path("review.json"),
+                             "--svg", self.path("preview.svg"))
+        self.assertEqual(status, 0)
+        self.assertIn("opening through floor: [[4.0, 1.0], [4.0, 2.0]]", out)
+        self.assertEqual(out.count("obstacle footprint"), 1)
+        with open(self.path("preview.svg")) as handle:
+            text = handle.read()
+        self.assertIn("1 openings through floor", text)
+        with open(self.path("review.json")) as handle:
+            filled = json.load(handle)
+        self.assertEqual(filled["room_shell_xy_m"], ROOM_A)
+        self.assertEqual(filled["_proposed_doorways_xy_m"], [DOOR])
+        self.assertEqual(filled["room_selection_xy_m"], [list(p) for p in self.box])
+        filled.update({
+            "map_id": "two-rooms", "up_axis_confirmed": True, "start_xy_m": [0.4, 0.4],
+            "start_yaw_ccw_rad": 0, "closed_doorways_xy_m": filled["_proposed_doorways_xy_m"],
+            "measurements": [{"from_xy_m": [0, 0], "to_xy_m": [4, 0], "tape_m": 4},
+                             {"from_xy_m": [0, 0], "to_xy_m": [0, 3], "tape_m": 3}]})
+        with open(self.path("review.json"), "w") as handle:
+            json.dump(filled, handle)
+        status, _, err = run("approve", self.source, self.path("review.json"),
+                             "--out", self.path("map.json"), "--svg", self.path("map.svg"))
+        self.assertEqual((status, err), (0, ""))
+        room_map = perimeter.load_map(self.path("map.json"))
+        self.assertEqual(room_map.shell, geometry.normalise(ROOM_A))
+        self.assertEqual(room_map.doorways, [DOOR_PTS])
+        self.assertEqual(len(room_map.obstacles), 1)
+        with open(self.path("map.json")) as handle:
+            self.assertEqual(json.load(handle)["checks"]["room_selection_xy_m"],
+                             [list(p) for p in self.box])
+        with open(self.path("map.svg")) as handle:
+            self.assertIn("stroke-dasharray=\"2 5\"", handle.read())
+
+    def test_room_file_and_the_box_agree(self):
+        with open(self.path("room.json"), "w") as handle:
+            json.dump([list(p) for p in self.box], handle)
+        outputs = []
+        for args in (("--room", "-0.5", "-0.5", "4", "3.5"),
+                     ("--room-file", self.path("room.json"))):
+            outputs.append(run("inspect", self.source, *args)[1])
+        self.assertEqual(outputs[0], outputs[1])
+
+    def test_bad_selections_are_reported(self):
+        status, _, err = run("inspect", self.source, "--room", "1", "1", "1", "2")
+        self.assertEqual(status, 1)
+        self.assertIn("needs an area", err)
+        status, _, err = run("inspect", self.source, "--room", "0", "0", "1", "1",
+                             "--room-file", self.path("none.json"))
+        self.assertEqual(status, 1)
+        self.assertIn("not both", err)
+        with open(self.path("empty.json"), "w") as handle:
+            json.dump({"room_selection_xy_m": None}, handle)
+        status, _, err = run("inspect", self.source, "--room-file", self.path("empty.json"))
+        self.assertEqual(status, 1)
+        self.assertIn("holds no room polygon", err)
+
+    def test_preview_frames_a_selection_larger_than_the_scan(self):
+        run("inspect", self.source, "--room", "-0.5", "-0.5", "4", "3.5",
+            "--svg", self.path("p.svg"))
+        with open(self.path("p.svg")) as handle:
+            text = handle.read()
+        height = float(text.split('height="')[1].split('"')[0])
+        self.assertGreaterEqual(height, (3.5 + 0.5 + 0.6) * 120 - 1)
+
+    def test_approval_refuses_a_shell_outside_the_selection(self):
+        whole = [[0, 0], [8.1, 0], [8.1, 3], [0, 3]]
+        review_ = dict(square_review(room_shell_xy_m=whole, start_xy_m=[0.4, 0.4]),
+                       room_selection_xy_m=[list(p) for p in self.box])
+        review_["measurements"] = [{"from_xy_m": [0, 0], "to_xy_m": [4, 0], "tape_m": 4},
+                                   {"from_xy_m": [0, 0], "to_xy_m": [0, 3], "tape_m": 3}]
+        with self.assertRaisesRegex(perimeter.MapError, "leaves room_selection_xy_m"):
+            perimeter.approve(self.scene, review_)
+
+
+def roommap_box(*corners):
+    return perimeter.roommap.box(*corners)
 
 
 if __name__ == "__main__":

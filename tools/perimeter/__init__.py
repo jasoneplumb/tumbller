@@ -4,6 +4,8 @@ map importer, the route planner and a 2D detour replay.
     scene = load_scene(path)               # folder, .gltf, .glb or ZIP
     room = survey(scene, Frame())          # floor, walls, in the map frame
     shell, holes = outline(room.floor)     # proposals for review
+    outline(room.floor, selection)         # one room of a whole-floor scan
+    openings(room.floor, selection)        # where it cuts through floor
     boxes = footprints(room, shell)
     room_map = approve(scene, review)      # review: dict, see roommap.REVIEW_KEYS
     save_map(room_map, "map.json")
@@ -33,12 +35,12 @@ from .roommap import (MapError, RoomMap, ScaleCheck, Span, approve, check_scale,
                       load_map, map_from_dict, save_map)
 from .route import (START_RUN_M, STANDOFF_M, Bypass, Clearance, Route, RouteError,
                     Uncovered, check_loop, plan as plan_route)
-from .scan import Frame, Survey, SurveyError, footprints, outline, survey
+from .scan import Frame, Survey, SurveyError, footprints, openings, outline, survey
 
 __all__ = [
     "Bypass", "Clearance", "Frame", "GltfError", "MapError", "Part", "Progress",
     "RoomMap", "Route", "RouteError", "START_RUN_M", "STANDOFF_M", "ScaleCheck",
     "Scene", "Span", "Survey", "SurveyError", "Uncovered", "approve", "check_loop",
     "check_scale", "footprints", "load_map", "load_scene", "map_from_dict",
-    "outline", "plan_route", "save_map", "survey",
+    "openings", "outline", "plan_route", "save_map", "survey",
 ]

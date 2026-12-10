@@ -3,9 +3,12 @@
 
     mapimport.py inspect SOURCE [--review-out FILE] [--svg FILE]
                     [--floor M] [--up-axis A] [--scale S] [--origin X Y]
+                    [--room X0 Y0 X1 Y1 | --room-file FILE]
                         floor levels, the proposed outline and obstacle
-                        footprints; optionally a review file to fill in and a
-                        top-down preview
+                        footprints, of one room if --room or --room-file
+                        selects it from a whole-floor scan (then also the
+                        openings where it cuts through floor); optionally a
+                        review file to fill in and a top-down preview
     mapimport.py approve SOURCE REVIEW --out MAP [--svg FILE]
                         the approved map from the filled-in review
     mapimport.py check-scale MAP --span X0 Y0 X1 Y1 TAPE [--span ...]
@@ -31,11 +34,29 @@ import perimeter  # noqa: E402
 from perimeter import geometry, preview, roommap  # noqa: E402
 
 
-def review_template(room, shell, holes):
+def read_selection(args):
+    """The room selection polygon from --room or --room-file, or None."""
+    if args.room and args.room_file:
+        raise perimeter.MapError("give --room or --room-file, not both")
+    if args.room:
+        return roommap.box(*args.room)
+    if args.room_file:
+        data = roommap.read_json(args.room_file)
+        if isinstance(data, dict):
+            data = data.get("room_selection_xy_m")
+        if data is None:
+            raise perimeter.MapError("%s holds no room polygon" % args.room_file)
+        return roommap.room_selection(data)
+    return None
+
+
+def review_template(room, shell, holes, selection=None, openings=()):
     """A review for `approve`, filled with the proposals. The empty fields are
     the operator's to give, and approval fails until they are."""
     return {
         "_proposed_holes_xy_m": holes,
+        "_proposed_doorways_xy_m": [list(opening) for opening in openings],
+        "room_selection_xy_m": selection,
         "map_id": None,
         "up_axis": room.frame.up_axis,
         "scale": room.frame.scale,
@@ -62,7 +83,9 @@ def cmd_inspect(args, out):
     scene = perimeter.load_scene(args.source)
     frame = perimeter.Frame(args.up_axis, args.scale, tuple(args.origin))
     room = perimeter.survey(scene, frame, args.floor)
-    shell, holes = perimeter.outline(room.floor)
+    selection = read_selection(args)
+    shell, holes = perimeter.outline(room.floor, selection)
+    openings = perimeter.openings(room.floor, selection) if selection else []
     boxes = perimeter.footprints(room, shell)
     for warning in scene.warnings:
         out.write("warning: %s\n" % warning)
@@ -74,13 +97,18 @@ def cmd_inspect(args, out):
                      "  <- floor" if abs(level.elevation - room.floor_elevation) < 1e-9 else ""))
     out.write("proposed shell: %s\n" % json.dumps(shell))
     out.write("holes in the floor: %d\n" % len(holes))
+    if selection:
+        out.write("room selection: %s\n" % json.dumps(selection))
+    for opening in openings:
+        out.write("opening through floor: %s\n" % json.dumps(opening))
     for box in boxes:
         out.write("obstacle footprint: %s\n" % json.dumps(box))
     if args.review_out:
-        write_text(args.review_out,
-                   json.dumps(review_template(room, shell, holes), indent=2) + "\n")
+        write_text(args.review_out, json.dumps(
+            review_template(room, shell, holes, selection, openings), indent=2) + "\n")
     if args.svg:
-        write_text(args.svg, preview.svg(room, shell, boxes))
+        write_text(args.svg, preview.svg(room, shell, boxes, selection=selection,
+                                         openings=openings))
 
 
 def cmd_approve(args, out):
@@ -92,7 +120,8 @@ def cmd_approve(args, out):
         room = perimeter.survey(scene, roommap.frame_of(review), review.get("floor_elevation_m"))
         write_text(args.svg, preview.svg(
             room, room_map.shell, room_map.obstacles, room_map.exclusions,
-            room_map.doorways, room_map.start_xy, room_map.start_yaw_ccw))
+            room_map.doorways, room_map.start_xy, room_map.start_yaw_ccw,
+            selection=room_map.checks.get("room_selection_xy_m")))
     out.write("approved %s: %d obstacles, %d exclusions, %d doorways\n"
               % (room_map.map_id, len(room_map.obstacles), len(room_map.exclusions),
                  len(room_map.doorways)))
@@ -131,6 +160,11 @@ def main(argv=None, out=None):
     sub.add_argument("--scale", type=float, default=1.0, help="scale correction")
     sub.add_argument("--origin", type=float, nargs=2, default=[0.0, 0.0],
                      metavar=("X", "Y"), help="map point to make the origin")
+    sub.add_argument("--room", type=float, nargs=4, metavar=("X0", "Y0", "X1", "Y1"),
+                     help="take the room from the scan: a box in map coordinates "
+                     "(after --up-axis, --scale and --origin)")
+    sub.add_argument("--room-file", help="the room as a polygon: a JSON list of [x, y], "
+                     "or an object with it as room_selection_xy_m")
     sub.set_defaults(func=cmd_inspect)
 
     sub = commands.add_parser("approve", help="the map from a filled-in review")
