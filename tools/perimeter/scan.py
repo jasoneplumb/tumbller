@@ -389,7 +389,7 @@ def _filled(segments):
     for index, segment in enumerate(segments):
         parent.setdefault(index, index)
         for point in [p for piece in _pieces(segment) for p in piece]:
-            key = (math.floor(round(point[0], 6) / CELL_M), math.floor(round(point[1], 6) / CELL_M))
+            key = (math.floor(point[0] / CELL_M + 1e-6), math.floor(point[1] / CELL_M + 1e-6))
             parent[root(index)] = root(owner.setdefault(key, index))
     groups = defaultdict(list)
     for index, segment in enumerate(segments):
