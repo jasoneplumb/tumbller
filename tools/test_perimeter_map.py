@@ -61,6 +61,17 @@ def scene_of(*triangles):
 
 
 SQUARE = [[0, 0], [2, 0], [2, 2], [0, 2]]
+ROOM = [[0, 0], [4, 0], [4, 4], [0, 4]]
+
+
+def solid(x0, y0, x1, y1, height=0.8):
+    """A box standing on the floor, in map coordinates. Boxes built from the
+    same corner coordinates share their mesh vertices, as in a scan."""
+    corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    result = level(x0, y0, x1, y1, height)
+    for a, b in zip(corners, corners[1:] + corners[:1]):
+        result += upright(a, b, 0, height)
+    return result
 
 
 def square_review(**changes):
@@ -224,6 +235,64 @@ class Rooms(unittest.TestCase):
         boxes = perimeter.footprints(room, geometry.normalise(SQUARE))
         self.assertEqual(len(boxes), 5)
         self.assertTrue(all(geometry.signed_area(box) > 0 for box in boxes))
+
+    def test_an_l_shaped_wall_joined_to_a_box_keeps_its_shape(self):
+        """One connected mesh: the convex hull of the three boxes would cover
+        the floor in the crook of the L."""
+        room = perimeter.survey(scene_of(
+            level(0, 0, 4, 4, 0), solid(1, 1, 3, 1.1), solid(1, 1.1, 1.1, 3),
+            solid(2.5, 1.1, 3, 1.6)))
+        shell = geometry.normalise(ROOM)
+        [wall] = perimeter.footprints(room, shell)
+        self.assertEqual(wall, geometry.normalise(
+            [(1, 1), (3, 1), (3, 1.6), (2.5, 1.6), (2.5, 1.1), (1.1, 1.1), (1.1, 3), (1, 3)]))
+        self.assertTrue(geometry.is_simple(wall))
+        for free in ((2, 2), (1.5, 1.5), (2.2, 1.5), (3.5, 1.2)):
+            self.assertFalse(geometry.contains(wall, free), free)
+
+    def test_an_open_face_does_not_spoil_a_box_on_the_same_row(self):
+        room = perimeter.survey(scene_of(
+            level(0, 0, 4, 4, 0), solid(1, 1, 2, 1.5), upright((3, 1.2), (3, 1.4), 0, 0.8),
+            upright((1.2, 2.5), (1.8, 2.5), 0, 0.8)))
+        pieces = perimeter.footprints(room, geometry.normalise(ROOM))
+        box = [p for p in pieces if geometry.inside((1.5, 1.25), p)]
+        self.assertEqual(box, [geometry.normalise([(1, 1), (2, 1), (2, 1.5), (1, 1.5)])])
+        self.assertTrue(any(geometry.inside((3, 1.3), p) or geometry.boundary_distance((3, 1.3), p) < 0.06
+                            for p in pieces))
+
+    def test_a_face_sharing_a_corner_with_a_box_is_kept_beyond_the_box(self):
+        room = perimeter.survey(scene_of(
+            level(0, 0, 4, 4, 0), solid(1, 1, 2, 1.5), upright((2, 1.5), (2, 3), 0, 0.8)))
+        pieces = perimeter.footprints(room, geometry.normalise(ROOM))
+        self.assertTrue(any(geometry.inside((2, 2.5), p) or geometry.boundary_distance((2, 2.5), p) < 0.06
+                            for p in pieces))
+
+    def test_a_ring_of_walls_is_cut_so_that_the_floor_inside_is_not_covered(self):
+        room = perimeter.survey(scene_of(
+            level(0, 0, 4, 4, 0), solid(1, 1, 3, 1.1), solid(1, 2.9, 3, 3),
+            solid(1, 1.1, 1.1, 2.9), solid(2.9, 1.1, 3, 2.9)))
+        pieces = perimeter.footprints(room, geometry.normalise(ROOM))
+        self.assertTrue(len(pieces) > 1)
+        self.assertAlmostEqual(sum(geometry.signed_area(p) for p in pieces), 2 * 0.2 + 2 * 1.8 * 0.1)
+        for piece in pieces:
+            self.assertTrue(geometry.is_simple(piece))
+            self.assertFalse(geometry.inside((2, 2), piece))
+        self.assertFalse(any(geometry.inside((2, 2), p) for p in pieces))
+
+    def test_the_approved_map_and_route_take_a_non_convex_obstacle(self):
+        scene = scene_of(level(0, 0, 4, 4, 0), solid(1, 1, 3, 1.1), solid(1, 1.1, 1.1, 3))
+        room_map = perimeter.approve(scene, square_review(
+            room_shell_xy_m=ROOM, start_xy_m=[3.55, 2.5], start_yaw_ccw_rad=math.pi / 2,
+            measurements=[{"from_xy_m": [0, 0], "to_xy_m": [4, 0], "tape_m": 4},
+                          {"from_xy_m": [0, 0], "to_xy_m": [0, 4], "tape_m": 4}]))
+        [wall] = room_map.obstacles
+        self.assertEqual(len(wall), 6)
+        route = perimeter.plan_route(room_map, perimeter.Clearance(0.2, 0.1))
+        for a, b in route.segments:
+            for k in range(21):
+                p = (a[0] + (b[0] - a[0]) * k / 20, a[1] + (b[1] - a[1]) * k / 20)
+                self.assertFalse(geometry.contains(wall, p))
+                self.assertGreaterEqual(geometry.boundary_distance(p, wall), 0.45 - 1e-6)
 
     def test_holes_are_reported(self):
         ring = (level(0, 0, 2, 0.5, 0) + level(0, 1.5, 2, 2, 0)
