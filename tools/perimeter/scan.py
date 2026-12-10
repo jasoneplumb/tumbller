@@ -364,8 +364,44 @@ def _touched(segment):
                        (i, j))}
 
 
+def _pieces(segment):
+    """The segment cut into runs of about one cell, so that a face that lies
+    along a solid in part is only kept where it stands apart from it."""
+    (ax, ay), (bx, by) = segment
+    count = max(1, math.ceil(math.dist(segment[0], segment[1]) / CELL_M))
+    points = [(ax + (bx - ax) * k / count, ay + (by - ay) * k / count) for k in range(count + 1)]
+    return list(zip(points, points[1:]))
+
+
 def _filled(segments):
-    """Cells between the faces seen edge on. A solid whose sides stand in the
+    """Cells between the faces seen edge on, one connected object at a time (faces
+    that meet within a grid cell), so that an open face elsewhere cannot spoil the
+    pairing of a solid that happens to share a row with it."""
+    parent = {}
+
+    def root(key):
+        while parent.setdefault(key, key) != key:
+            parent[key] = parent[parent[key]]
+            key = parent[key]
+        return key
+
+    owner = {}
+    for index, segment in enumerate(segments):
+        parent.setdefault(index, index)
+        for point in [p for piece in _pieces(segment) for p in piece]:
+            key = (math.floor(round(point[0], 6) / CELL_M), math.floor(round(point[1], 6) / CELL_M))
+            parent[root(index)] = root(owner.setdefault(key, index))
+    groups = defaultdict(list)
+    for index, segment in enumerate(segments):
+        groups[root(index)].append(segment)
+    cells = set()
+    for group in groups.values():
+        cells |= _paired(group)
+    return cells
+
+
+def _paired(segments):
+    """Cells between one object's faces seen edge on. A solid whose sides stand in the
     band shows as pairs of faces; along each row (and column) of cell centres
     the crossings are paired off and the cells between a pair are the solid's.
     A line with an odd number of crossings is an open surface and fills nothing."""
@@ -430,9 +466,10 @@ def footprints(room, shell, band=HEIGHT_BAND_M, wall_margin=WALL_MARGIN_M):
     # A face the pairing did not reach (an open surface, or a post thinner
     # than the grid) still has to show up as something to avoid.
     for face in faces:
-        near = _touched(face)
-        if not near & cells:
-            cells |= near
+        for piece in _pieces(face):
+            near = _touched(piece)
+            if not near & cells:
+                cells |= near
     result = []
     for region in _regions(cells):
         for loop in _solid(region):

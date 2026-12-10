@@ -250,6 +250,23 @@ class Rooms(unittest.TestCase):
         for free in ((2, 2), (1.5, 1.5), (2.2, 1.5), (3.5, 1.2)):
             self.assertFalse(geometry.contains(wall, free), free)
 
+    def test_an_open_face_does_not_spoil_a_box_on_the_same_row(self):
+        room = perimeter.survey(scene_of(
+            level(0, 0, 4, 4, 0), solid(1, 1, 2, 1.5), upright((3, 1.2), (3, 1.4), 0, 0.8),
+            upright((1.2, 2.5), (1.8, 2.5), 0, 0.8)))
+        pieces = perimeter.footprints(room, geometry.normalise(ROOM))
+        box = [p for p in pieces if geometry.inside((1.5, 1.25), p)]
+        self.assertEqual(box, [geometry.normalise([(1, 1), (2, 1), (2, 1.5), (1, 1.5)])])
+        self.assertTrue(any(geometry.inside((3, 1.3), p) or geometry.boundary_distance((3, 1.3), p) < 0.06
+                            for p in pieces))
+
+    def test_a_face_sharing_a_corner_with_a_box_is_kept_beyond_the_box(self):
+        room = perimeter.survey(scene_of(
+            level(0, 0, 4, 4, 0), solid(1, 1, 2, 1.5), upright((2, 1.5), (2, 3), 0, 0.8)))
+        pieces = perimeter.footprints(room, geometry.normalise(ROOM))
+        self.assertTrue(any(geometry.inside((2, 2.5), p) or geometry.boundary_distance((2, 2.5), p) < 0.06
+                            for p in pieces))
+
     def test_a_ring_of_walls_is_cut_so_that_the_floor_inside_is_not_covered(self):
         room = perimeter.survey(scene_of(
             level(0, 0, 4, 4, 0), solid(1, 1, 3, 1.1), solid(1, 2.9, 3, 3),
