@@ -19,6 +19,7 @@ HEIGHT_BAND_M = (0.02, 0.6)  # above the floor; the robot is not yet measured
 WALL_MARGIN_M = 0.05  # geometry this close to the shell is the wall itself
 MAX_EXTENT_M = 100.0
 THIN_M = 0.005  # half width given to a footprint with no area
+OVERLAP_M = 1e-4  # how far geometry must reach into a cell to occupy it
 
 # Rotations from the asset's axes to the map's. "+y" is standard glTF; the
 # others correct an asset exported with a different up axis.
@@ -317,41 +318,124 @@ def _reaches_into(points, shell, margin):
                for p in samples)
 
 
+def _covers(polygon, cell):
+    """Whether a convex polygon overlaps the grid cell by more than
+    OVERLAP_M (separating-axis test)."""
+    x, y = cell[0] * CELL_M, cell[1] * CELL_M
+    xs, ys = [p[0] for p in polygon], [p[1] for p in polygon]
+    if (max(xs) <= x + OVERLAP_M or min(xs) >= x + CELL_M - OVERLAP_M
+            or max(ys) <= y + OVERLAP_M or min(ys) >= y + CELL_M - OVERLAP_M):
+        return False
+    corners = ((x, y), (x + CELL_M, y), (x + CELL_M, y + CELL_M), (x, y + CELL_M))
+    for a, b in geometry.edges(polygon):
+        length = math.dist(a, b)
+        if length < 1e-9:
+            continue
+        nx, ny = (a[1] - b[1]) / length, (b[0] - a[0]) / length
+        own = [nx * p[0] + ny * p[1] for p in polygon]
+        theirs = [nx * p[0] + ny * p[1] for p in corners]
+        if max(own) <= min(theirs) + OVERLAP_M or max(theirs) <= min(own) + OVERLAP_M:
+            return False
+    return True
+
+
+def _occupied(polygon):
+    """(the grid cells a convex polygon overlaps, or None and the polygon's
+    end points when it has no area, such as a wall face seen edge on)."""
+    hull = geometry.convex_hull(polygon)
+    if len(hull) < 3 or geometry.signed_area(hull) < THIN_M * THIN_M:
+        ends = hull or polygon
+        return None, (ends[0], ends[-1])
+    xs, ys = [p[0] for p in hull], [p[1] for p in hull]
+    half = CELL_M / 2
+    return {(i, j) for i in cell_span(min(xs) - half, max(xs) + half)
+            for j in cell_span(min(ys) - half, max(ys) + half) if _covers(hull, (i, j))}, None
+
+
+def _touched(segment):
+    """The cells within THIN_M of a face seen edge on."""
+    (ax, ay), (bx, by) = segment
+    half = CELL_M / 2
+    return {(i, j)
+            for i in cell_span(min(ax, bx) - THIN_M - half, max(ax, bx) + THIN_M + half)
+            for j in cell_span(min(ay, by) - THIN_M - half, max(ay, by) + THIN_M + half)
+            if _covers(geometry.convex_hull([(x + dx, y + dy) for x, y in segment
+                                             for dx in (-THIN_M, THIN_M) for dy in (-THIN_M, THIN_M)]),
+                       (i, j))}
+
+
+def _filled(segments):
+    """Cells between the faces seen edge on. A solid whose sides stand in the
+    band shows as pairs of faces; along each row (and column) of cell centres
+    the crossings are paired off and the cells between a pair are the solid's.
+    A line with an odd number of crossings is an open surface and fills nothing."""
+    cells = set()
+    for axis in (0, 1):
+        lines = defaultdict(set)
+        for a, b in segments:
+            low, high = sorted((a[axis ^ 1], b[axis ^ 1]))
+            if high - low < 1e-9:
+                continue
+            for k in cell_span(low, high):
+                at = (k + 0.5) * CELL_M
+                if low - 1e-9 <= at < high - 1e-9:
+                    t = (at - a[axis ^ 1]) / (b[axis ^ 1] - a[axis ^ 1])
+                    lines[k].add(round(a[axis] + t * (b[axis] - a[axis]), 6))
+        for k, crossings in lines.items():
+            if len(crossings) % 2:
+                continue
+            ordered = sorted(crossings)
+            for start, end in zip(ordered[::2], ordered[1::2]):
+                for m in cell_span(start - 1e-6, end + 1e-6):
+                    cells.add((m, k) if axis == 0 else (k, m))
+    return cells
+
+
+def _solid(region):
+    """The region as polygons with no holes: one that encloses floor is cut at
+    the column where the enclosed floor starts, so that no polygon covers it."""
+    loops = _loops(region)
+    holes = [loop for loop in loops if geometry.signed_area(loop) < 0]
+    if not holes:
+        return loops
+    cut = min(corner[0] for corner in holes[0])
+    polygons = []
+    for part in ({c for c in region if c[0] < cut}, {c for c in region if c[0] >= cut}):
+        for piece in _regions(part):
+            polygons += _solid(piece)
+    return polygons
+
+
 def footprints(room, shell, band=HEIGHT_BAND_M, wall_margin=WALL_MARGIN_M):
-    """Convex footprints of connected geometry that stands in the height band
-    inside the shell. Geometry within `wall_margin` of the shell is the wall."""
+    """Footprints of the geometry that stands in the height band inside the
+    shell, to the CELL_M grid: the connected occupied regions, traced as they
+    are, so an L-shaped wall run stays an L. Geometry within `wall_margin` of
+    the shell is the wall. A region round a patch of floor is cut so that the
+    polygons have no holes; they may then share an edge."""
     low, high = room.floor_elevation + band[0], room.floor_elevation + band[1]
-    parent = {}
-
-    def root(key):
-        while parent.setdefault(key, key) != key:
-            parent[key] = parent[parent[key]]
-            key = parent[key]
-        return key
-
-    pieces = []
+    cells, faces = set(), []
     for triangle in room.triangles:
         heights = [p[2] for p in triangle]
         if max(heights) < low or min(heights) > high:
             continue
         clipped = _clip(_clip(list(triangle), low, True), high, False)
         points = [(p[0], p[1]) for p in clipped]
-        if not points or not _reaches_into(points, shell, wall_margin):
-            continue
-        keys = [tuple(round(v, 3) for v in p) for p in triangle]
-        for key in keys[1:]:
-            parent[root(key)] = root(keys[0])
-        pieces.append((keys[0], points))
-    groups = defaultdict(list)
-    for key, points in pieces:
-        groups[root(key)].extend(geometry.point(p) for p in points)
+        if points and _reaches_into(points, shell, wall_margin):
+            covered, face = _occupied(points)
+            if face:
+                faces.append(face)
+            else:
+                cells |= covered
+    cells |= _filled(faces)
+    # A face the pairing did not reach (an open surface, or a post thinner
+    # than the grid) still has to show up as something to avoid.
+    for face in faces:
+        near = _touched(face)
+        if not near & cells:
+            cells |= near
     result = []
-    for points in groups.values():
-        hull = geometry.convex_hull(points)
-        if len(hull) < 3 or geometry.signed_area(hull) < THIN_M * THIN_M:
-            # A single face or a post thinner than the map's precision still
-            # has to show up as something to avoid.
-            hull = geometry.convex_hull([(x + dx, y + dy) for x, y in hull
-                                         for dx in (-THIN_M, THIN_M) for dy in (-THIN_M, THIN_M)])
-        result.append(geometry.normalise(hull))
+    for region in _regions(cells):
+        for loop in _solid(region):
+            result.append(geometry.normalise(
+                geometry.drop_collinear([(i * CELL_M, j * CELL_M) for i, j in loop])))
     return sorted(result)

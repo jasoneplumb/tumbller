@@ -51,7 +51,7 @@ tools/mapimport.py inspect SOURCE --room 0 0 4 3 --review-out review.json --svg 
 | `up_axis`, `scale`, `origin_xy_m`, `floor_elevation_m` | The corrections, recorded in the map. |
 | `room_selection_xy_m` | Optional. The room selected from a whole-floor scan; every shell vertex must be inside it (within 5 cm). |
 
-Limits of the importer: the proposed shell follows the scanned floor on a 5 cm grid, so slanted walls come out stepped, and wall faces are drawn in the preview but not fitted. Trace the shell by hand where that is not good enough. A footprint is the convex hull of connected geometry, which covers more than a concave object does. Compressed, quantised, sparse, skinned, morphed and GPU-instanced geometry is refused.
+Limits of the importer: the proposed shell follows the scanned floor on a 5 cm grid, so slanted walls come out stepped, and wall faces are drawn in the preview but not fitted. Trace the shell by hand where that is not good enough. A footprint follows the occupied area on the same grid: the height-band geometry is rasterised to 5 cm cells (a solid whose sides stand in the band is filled between its faces) and each connected occupied region is traced as it is, so an L-shaped wall run stays an L and the floor in its crook stays free, to within a cell. Footprints may therefore be non-convex; the map, the route planner and the replay accept simple non-convex polygons. A region that encloses floor is cut into polygons that share an edge, so no footprint covers the enclosed floor. A face seen edge on that is not part of a solid, or a post thinner than a cell, is kept as the cells within 5 mm of it. Compressed, quantised, sparse, skinned, morphed and GPU-instanced geometry is refused.
 
 ## Plan and follow the loop
 
