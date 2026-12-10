@@ -235,12 +235,54 @@ def _loops(region):
     return loops
 
 
-def outline(floor):
-    """(outline, holes) of the largest connected floor region, to CELL_M."""
-    regions = list(_regions(floor_cells(floor)))
+def _room_region(floor, selection):
+    """(floor cells, the largest connected region of them). With a
+    `selection` polygon, only cells whose centre is inside it count, so the
+    room is taken from the selection before anything is proposed."""
+    cells = floor_cells(floor)
+    if selection is not None:
+        chosen = {cell for cell in cells if geometry.inside(centre(cell), selection)}
+        if not chosen:
+            raise SurveyError("the room selection covers no floor")
+    else:
+        chosen = cells
+    regions = list(_regions(chosen))
     if not regions:
         raise SurveyError("the floor covers no grid cell")
-    largest = max(regions, key=lambda region: (len(region), min(region)))
+    return cells, max(regions, key=lambda region: (len(region), min(region)))
+
+
+def openings(floor, selection):
+    """Segments (a, b) where the selected room's floor goes on beyond the
+    selection: candidates for `closed_doorways_xy_m`. Each is a straight run of
+    cell edges, and its ends are on the outline."""
+    cells, region = _room_region(floor, selection)
+    cut = []  # (a, b) edge of a region cell whose neighbour is floor outside it
+    for i, j in region:
+        corners = ((i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1))
+        for side, near in enumerate(((i, j - 1), (i + 1, j), (i, j + 1), (i - 1, j))):
+            if near in cells and near not in region:
+                cut.append((corners[side], corners[(side + 1) % 4]))
+    def along_line(edge):
+        a, b = edge
+        step = (b[0] - a[0], b[1] - a[1])
+        return (step, a[1], a[0]) if step[1] == 0 else (step, a[0], a[1])
+
+    runs = []
+    for a, b in sorted(cut, key=along_line):
+        step = (b[0] - a[0], b[1] - a[1])
+        if runs and runs[-1][2] == step and runs[-1][1] == a:
+            runs[-1][1] = b
+        else:
+            runs.append([a, b, step])
+    return [[geometry.point((a[0] * CELL_M, a[1] * CELL_M)),
+             geometry.point((b[0] * CELL_M, b[1] * CELL_M))] for a, b, _ in runs]
+
+
+def outline(floor, selection=None):
+    """(outline, holes) of the largest connected floor region, to CELL_M,
+    within the `selection` polygon if one is given."""
+    largest = _room_region(floor, selection)[1]
     polygons = [geometry.drop_collinear([(i * CELL_M, j * CELL_M) for i, j in loop])
                 for loop in _loops(largest)]
     outer = max(polygons, key=geometry.signed_area)

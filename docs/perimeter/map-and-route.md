@@ -29,7 +29,15 @@ tools/mapimport.py approve SOURCE review.json --out map.json --svg map.svg
 tools/mapimport.py check-scale map.json --span X0 Y0 X1 Y1 TAPE --span X0 Y0 X1 Y1 TAPE
 ```
 
-`inspect` lists the horizontal levels, the chosen floor, the floor's outline (the proposed shell) and the footprints of geometry in the height band, and writes a review file to fill in. `--up-axis`, `--scale`, `--origin` and `--floor` correct the import. `approve` fails until the review is complete and passes these checks:
+`inspect` lists the horizontal levels, the chosen floor, the floor's outline (the proposed shell) and the footprints of geometry in the height band, and writes a review file to fill in. `--up-axis`, `--scale`, `--origin` and `--floor` correct the import.
+
+**One room of a whole-floor scan.** `--room X0 Y0 X1 Y1` (a box) or `--room-file FILE` (a JSON list of `[x, y]`, a polygon) gives the room in map coordinates, after the `--up-axis`, `--scale` and `--origin` corrections. It is applied first: only floor whose 5 cm cell centre is inside it counts, the shell and holes come from the largest connected piece of that, and only footprints inside that shell are proposed. The preview draws the selection (dotted) over the whole scan, and the places where the selection cuts through floor (green); `inspect` lists them as `opening through floor`, and the review file holds them as `_proposed_doorways_xy_m`. Each is a straight run of cell edges on the shell. Copy the ones that are doorways into `closed_doorways_xy_m`. The review records the selection as `room_selection_xy_m`, so `approve` with it checks that the shell stays inside it, and records it in the map's `checks`. A selection with slanted edges gives many short openings, so prefer a box or a polygon that follows the wall.
+
+```sh
+tools/mapimport.py inspect SOURCE --room 0 0 4 3 --review-out review.json --svg preview.svg
+```
+
+`approve` fails until the review is complete and passes these checks:
 
 | Review keys | Rule |
 | --- | --- |
@@ -41,6 +49,7 @@ tools/mapimport.py check-scale map.json --span X0 Y0 X1 Y1 TAPE --span X0 Y0 X1 
 | `added_obstacles_xy_m`, `dismissed_footprints_xy_m`, `exclusions_xy_m` | Detected footprints become obstacles unless a point inside one dismisses it; dismissals are recorded in the map. |
 | `height_band_m`, `wall_margin_m` | Default 0.02 to 0.6 m above the floor, and 5 cm: geometry that close to the shell is taken as the wall. The robot has not been measured for either. |
 | `up_axis`, `scale`, `origin_xy_m`, `floor_elevation_m` | The corrections, recorded in the map. |
+| `room_selection_xy_m` | Optional. The room selected from a whole-floor scan; every shell vertex must be inside it (within 5 cm). |
 
 Limits of the importer: the proposed shell follows the scanned floor on a 5 cm grid, so slanted walls come out stepped, and wall faces are drawn in the preview but not fitted. Trace the shell by hand where that is not good enough. A footprint is the convex hull of connected geometry, which covers more than a concave object does. Compressed, quantised, sparse, skinned, morphed and GPU-instanced geometry is refused.
 

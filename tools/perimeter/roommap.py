@@ -23,7 +23,7 @@ REVIEW_KEYS = (
     "floor_elevation_m", "room_shell_xy_m", "confirmed_floor_xy_m",
     "closed_doorways_xy_m", "added_obstacles_xy_m", "dismissed_footprints_xy_m",
     "exclusions_xy_m", "start_xy_m", "start_yaw_ccw_rad", "measurements",
-    "height_band_m", "wall_margin_m")
+    "height_band_m", "wall_margin_m", "room_selection_xy_m")
 
 
 class MapError(Exception):
@@ -113,6 +113,21 @@ def _polygon(value, what):
 
 def _polygons(value, what):
     return [_polygon(p, "%s[%d]" % (what, i)) for i, p in enumerate(_list(value, what))]
+
+
+def box(x0, y0, x1, y1):
+    """The rectangle with these opposite corners, as a selection polygon."""
+    low, high = (min(x0, x1), min(y0, y1)), (max(x0, x1), max(y0, y1))
+    if low[0] == high[0] or low[1] == high[1]:
+        raise MapError("a room selection box needs an area")
+    return geometry.normalise([low, (high[0], low[1]), high, (low[0], high[1])])
+
+
+def room_selection(value):
+    """The room selection polygon from its JSON form (None for none)."""
+    if value is None:
+        return None
+    return _polygon(value, "room_selection_xy_m")
 
 
 def _segment(value, what):
@@ -314,6 +329,11 @@ def approve(scene, review):
     start = geometry.point(_point(_required(review, "start_xy_m"), "start_xy_m"))
     yaw = _wrap(_number(_required(review, "start_yaw_ccw_rad"), "start_yaw_ccw_rad"))
     shell = _polygon(_required(review, "room_shell_xy_m"), "room_shell_xy_m")
+    selection = room_selection(review.get("room_selection_xy_m"))
+    if selection is not None and not all(
+            geometry.contains(selection, p, scan.CELL_M) for p in shell):
+        raise MapError("room_shell_xy_m leaves room_selection_xy_m; the shell is taken "
+                       "from the selected room")
     doorways = [_segment(d, "closed_doorways_xy_m[%d]" % i) for i, d in
                 enumerate(_list(review.get("closed_doorways_xy_m", []),
                                 "closed_doorways_xy_m"))]
@@ -364,6 +384,8 @@ def approve(scene, review):
         "wall_margin_m": margin,
         "dismissed_footprints_xy_m": [detected[i] for i in sorted(dismissed)],
     }
+    if selection is not None:
+        checks["room_selection_xy_m"] = selection
     return RoomMap(map_id, shell, floor, doorways, obstacles, exclusions, start, yaw,
                    round(room.floor_elevation, geometry.DECIMALS) + 0.0, scene.sha256,
                    checks, frame.matrix())
