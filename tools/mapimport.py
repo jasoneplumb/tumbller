@@ -63,6 +63,7 @@ def review_template(room, shell, holes, selection=None, openings=()):
         "origin_xy_m": room.frame.origin_xy,
         "up_axis_confirmed": False,
         "floor_elevation_m": round(room.floor_elevation, 4),
+        "floor_fit": "plane" if room.floor_fitted else "level",
         "room_shell_xy_m": shell,
         "closed_doorways_xy_m": [],
         "added_obstacles_xy_m": [],
@@ -91,10 +92,14 @@ def cmd_inspect(args, out):
         out.write("warning: %s\n" % warning)
     out.write("meshes: %s\n" % ", ".join(
         "%s (%d triangles)" % (part.name, len(part.triangles)) for part in scene.parts))
+    # A noisy or tilted floor spans several levels: mark each one the support
+    # tolerance reaches, and at least the nearest.
     nearest = min(room.levels, key=lambda level: abs(level.elevation - room.floor_elevation))
     for level in room.levels:
+        within = abs(level.elevation - room.floor_elevation) <= room.floor_tolerance
         out.write("level %.3f m: %.2f m2%s\n"
-                  % (level.elevation, level.area, "  <- floor" if level is nearest else ""))
+                  % (level.elevation, level.area,
+                     "  <- floor" if level is nearest or within else ""))
     out.write("floor: %.3f m, height spread %.1f mm, tilt %.2f deg, support tolerance %.1f mm\n"
               % (room.floor_elevation, room.floor_spread * 1000, room.floor_tilt_deg,
                  room.floor_tolerance * 1000))
@@ -124,7 +129,8 @@ def cmd_approve(args, out):
     room_map = perimeter.approve(scene, review)
     perimeter.save_map(room_map, args.out)
     if args.svg:
-        room = perimeter.survey(scene, roommap.frame_of(review), review.get("floor_elevation_m"))
+        room = perimeter.survey(scene, roommap.frame_of(review), review.get("floor_elevation_m"),
+                                roommap.floor_fitted(review))
         write_text(args.svg, preview.svg(
             room, room_map.shell, room_map.obstacles, room_map.exclusions,
             room_map.doorways, room_map.start_xy, room_map.start_yaw_ccw,

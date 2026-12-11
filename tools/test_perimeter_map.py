@@ -251,6 +251,44 @@ class Rooms(unittest.TestCase):
         self.assertTrue(room.tolerance_limited)
         self.assertEqual(room.floor_tolerance, perimeter.scan.FLOOR_TOLERANCE_MAX_M)
 
+    def test_a_fitted_floor_is_found_again_from_its_elevation(self):
+        scene = self.noisy_floor(0.02, tilt_deg=2.5)
+        room = perimeter.survey(scene)
+        elevation = round(room.floor_elevation, 4)
+        again = perimeter.survey(scene, floor_elevation=elevation, fitted=True)
+        self.assertEqual(sorted(again.floor), sorted(room.floor))
+        self.assertTrue(again.floor_fitted)
+        named = perimeter.survey(scene, floor_elevation=elevation)
+        self.assertFalse(named.floor_fitted)
+        self.assertLess(len(named.floor), len(room.floor))  # a level, taken as level
+
+    def test_inspect_then_approve_on_a_noisy_tilted_floor(self):
+        """`approve` fits the floor again from the review, so the floor that
+        `inspect` showed in one piece is the floor under the approved shell."""
+        with tempfile.TemporaryDirectory() as root:
+            source = os.path.join(root, "noisy.glb")
+            write_glb(source, self.noisy_floor(0.02, tilt_deg=2.5).parts[0].triangles)
+            path = os.path.join(root, "review.json")
+            status, out, _ = run("inspect", source, "--review-out", path)
+            self.assertEqual(status, 0)
+            # The floor spans several levels, and each is marked.
+            self.assertGreater(sum("<- floor" in line for line in out.splitlines()), 1)
+            with open(path) as handle:
+                filled = json.load(handle)
+            self.assertEqual(filled["floor_fit"], "plane")
+            filled.update(map_id="noisy", up_axis_confirmed=True, start_xy_m=[1, 1],
+                          start_yaw_ccw_rad=0.0, measurements=[
+                              {"from_xy_m": [0, 1], "to_xy_m": [5, 1], "tape_m": 5.0},
+                              {"from_xy_m": [3, 0], "to_xy_m": [3, 4], "tape_m": 4.0}])
+            scene = perimeter.load_scene(source)
+            room_map = perimeter.approve(scene, filled)
+            self.assertEqual(room_map.shell, geometry.normalise([[0, 0], [5, 0], [5, 4], [0, 4]]))
+            # Taken as a level, the same elevation supports only part of the shell.
+            with self.assertRaisesRegex(perimeter.MapError, "no floor under"):
+                perimeter.approve(scene, dict(filled, floor_fit="level"))
+            with self.assertRaisesRegex(perimeter.MapError, "floor_fit"):
+                perimeter.approve(scene, dict(filled, floor_fit="sloped"))
+
     def test_inspect_reports_the_floor_spread_and_tilt(self):
         out = io.StringIO()
         with tempfile.TemporaryDirectory() as root:

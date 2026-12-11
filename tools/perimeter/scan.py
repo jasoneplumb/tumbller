@@ -84,6 +84,7 @@ class Survey:
     floor_tilt_deg: float = 0.0  # of the fitted plane; 0 when the floor was named or the fit is refused
     floor_tolerance: float = FLOOR_TOLERANCE_M  # the support tolerance used
     tolerance_limited: bool = False  # the spread asked for more than FLOOR_TOLERANCE_MAX_M
+    floor_fitted: bool = True  # False when a named level was taken as level
 
 
 def _tilt(triangle):
@@ -173,13 +174,9 @@ def _connected(items):
     return [item for item, own in zip(items, cells) if own & largest]
 
 
-def _fit_floor(flat):
-    """(plane, tolerance, limited, members) of the dominant horizontal surface that is
-    lowest and has at least FLOOR_MIN_SHARE of the best support. The seed is
-    the height window with the most area, so a noisy floor is found at its
-    middle, not at its lower edge; a plane fitted to what it supports then
-    follows a slight tilt, and the tolerance follows the spread about it."""
-    ordered = sorted(flat, key=lambda item: item[0])
+def _seed(ordered):
+    """The height to start the floor fit from: the window with the most area
+    among the lowest ones with at least FLOOR_MIN_SHARE of the best support."""
     heights = [item[0] for item in ordered]
     total = [0.0]
     for item in ordered:
@@ -193,8 +190,23 @@ def _fit_floor(flat):
         if heights[i] - heights[cluster[-1]] > 2 * FLOOR_TOLERANCE_M:
             break
         cluster.append(i)
-    peak = heights[max(cluster, key=lambda i: (support[i], -i))]
+    return heights[max(cluster, key=lambda i: (support[i], -i))]
+
+
+def _fit_floor(flat, seed=None):
+    """(plane, tolerance, limited, members) of the dominant horizontal surface that is
+    lowest and has at least FLOOR_MIN_SHARE of the best support, or of the
+    surface at `seed` when a height is named. The seed is otherwise the
+    height window with the most area, so a noisy floor is found at its middle,
+    not at its lower edge; a plane fitted to what it supports then follows a
+    slight tilt, and the tolerance follows the spread about it. A named height
+    gets the same fit, so a floor found once is found again from its own
+    recorded elevation."""
+    ordered = sorted(flat, key=lambda item: item[0])
+    peak = _seed(ordered) if seed is None else seed
     members = [item for item in ordered if abs(item[0] - peak) <= FLOOR_TOLERANCE_M]
+    if not members:
+        raise SurveyError("no horizontal surface at %g m" % peak)
     plane, tolerance, limited = (0.0, 0.0, peak), FLOOR_TOLERANCE_M, False
     for _ in range(FLOOR_FIT_ROUNDS):
         plane = _fit_plane(members)
@@ -207,10 +219,12 @@ def _fit_floor(flat):
     return plane, tolerance, limited, members
 
 
-def survey(scene, frame=Frame(), floor_elevation=None):
+def survey(scene, frame=Frame(), floor_elevation=None, fitted=False):
     """The `Survey` of a `gltf.Scene`. The floor is the lowest dominant
-    horizontal surface (see `_fit_floor`), unless `floor_elevation` names a
-    level, which is then taken as level with FLOOR_TOLERANCE_M."""
+    horizontal surface (see `_fit_floor`). `floor_elevation` names a level
+    instead, which is taken as level with FLOOR_TOLERANCE_M; with `fitted` it
+    is the elevation of a floor found before, and seeds the same fit, so the
+    same floor is found again."""
     triangles = frame.apply(scene.triangles())
     coordinates = [p for triangle in triangles for p in triangle]
     for axis in range(3):
@@ -232,8 +246,8 @@ def survey(scene, frame=Frame(), floor_elevation=None):
     levels = _levels(flat)
     if not levels:
         raise SurveyError("no horizontal surface to take as the floor")
-    if floor_elevation is None:
-        plane, tolerance, limited, members = _fit_floor(flat)
+    if floor_elevation is None or fitted:
+        plane, tolerance, limited, members = _fit_floor(flat, floor_elevation)
     else:
         chosen = min(levels, key=lambda level: abs(level.elevation - floor_elevation))
         if abs(chosen.elevation - floor_elevation) > FLOOR_TOLERANCE_M:
@@ -254,7 +268,8 @@ def survey(scene, frame=Frame(), floor_elevation=None):
             if segment:
                 walls.append((height,) + segment)
     return Survey(frame, triangles, levels, elevation, floor, walls, spread,
-                  math.degrees(math.atan(math.hypot(plane[0], plane[1]))), tolerance, limited)
+                  math.degrees(math.atan(math.hypot(plane[0], plane[1]))), tolerance, limited,
+                  floor_elevation is None or fitted)
 
 
 # --- Floor support and outline ----------------------------------------------

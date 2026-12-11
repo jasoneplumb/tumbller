@@ -23,7 +23,8 @@ REVIEW_KEYS = (
     "floor_elevation_m", "room_shell_xy_m", "confirmed_floor_xy_m",
     "closed_doorways_xy_m", "added_obstacles_xy_m", "dismissed_footprints_xy_m",
     "exclusions_xy_m", "start_xy_m", "start_yaw_ccw_rad", "measurements",
-    "height_band_m", "wall_margin_m", "room_selection_xy_m")
+    "height_band_m", "wall_margin_m", "room_selection_xy_m", "floor_fit")
+FLOOR_FITS = ("plane", "level")  # how `inspect` found the floor; a review without it is "level"
 
 
 class MapError(Exception):
@@ -255,6 +256,15 @@ def frame_of(review):
                         _point(review.get("origin_xy_m", [0, 0]), "origin_xy_m"))
 
 
+def floor_fitted(review):
+    """Whether the review's floor elevation is that of a fitted floor plane,
+    to be fitted again, not a level named by the operator."""
+    fit = review.get("floor_fit", "level")
+    if fit not in FLOOR_FITS:
+        raise MapError("floor_fit must be one of: %s" % ", ".join(FLOOR_FITS))
+    return fit == "plane" and review.get("floor_elevation_m") is not None
+
+
 def _close_doorways(shell, doorways, start):
     """The shell cut at each doorway, keeping the side with the start."""
     for number, (a, b) in enumerate(doorways):
@@ -324,7 +334,7 @@ def approve(scene, review):
     if elevation is not None:
         elevation = _number(elevation, "floor_elevation_m")
     frame = frame_of(review)
-    room = scan.survey(scene, frame, elevation)
+    room = scan.survey(scene, frame, elevation, floor_fitted(review))
 
     start = geometry.point(_point(_required(review, "start_xy_m"), "start_xy_m"))
     yaw = _wrap(_number(_required(review, "start_yaw_ccw_rad"), "start_yaw_ccw_rad"))
