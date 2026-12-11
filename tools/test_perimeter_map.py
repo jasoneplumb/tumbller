@@ -580,6 +580,30 @@ class SelectRoom(unittest.TestCase):
         self.assertEqual(perimeter.outline(self.floor, chamfered)[0],
                          geometry.normalise(ROOM_A))
 
+    def test_a_noisy_stretch_cut_by_a_slanted_edge_is_one_opening(self):
+        # Open floor, not a doorway: the selection edge is slanted, so the cut
+        # is stair-stepped, and scan noise leaves holes in the floor beyond it.
+        tile = 0.05
+        noisy = level(0, 0, 4, 3, 0)
+        for i in range(80, 92):
+            for j in range(60):
+                if (i * 7 + j * 3) % 5:
+                    noisy += level(i * tile, j * tile, (i + 1) * tile, (j + 1) * tile, 0)
+        noisy += level(4.6, 0, 8, 3, 0)
+        floor = perimeter.survey(scene_of(noisy)).floor
+        slanted = geometry.normalise([(-1, -1), (4, -1), (4.4, 4), (-1, 4)])
+        found = perimeter.openings(floor, slanted)
+        self.assertEqual(len(found), 1)
+        (ax, ay), (bx, by) = found[0]
+        self.assertLessEqual(ay, 0.2)  # the holes in the floor may trim an end
+        self.assertGreaterEqual(by, 2.8)
+        self.assertTrue(4.0 <= ax <= 4.45 and 4.0 <= bx <= 4.45)
+        self.assertGreater(len(perimeter.openings(floor, slanted, 0.0)), 0)
+
+    def test_an_opening_shorter_than_the_minimum_is_dropped(self):
+        self.assertEqual(perimeter.openings(self.floor, self.box, 1.5), [])
+        self.assertEqual(perimeter.openings(self.floor, self.box, 1.0), [DOOR_PTS])
+
     def test_selection_that_misses_the_floor_is_refused(self):
         with self.assertRaisesRegex(perimeter.SurveyError, "covers no floor"):
             perimeter.outline(self.floor, roommap_box(20, 20, 21, 21))

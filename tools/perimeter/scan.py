@@ -22,6 +22,8 @@ FLOOR_FIT_ROUNDS = 8
 WALL_HEIGHTS_M = (0.3, 1.0, 1.8)
 HEIGHT_BAND_M = (0.02, 0.6)  # above the floor; the robot is not yet measured
 WALL_MARGIN_M = 0.05  # geometry this close to the shell is the wall itself
+OPENING_GAP_CELLS = 4 # cut edges this close (in cells) are one opening
+OPENING_MIN_M = 0.3  # a shorter opening is scan noise, not a doorway
 MAX_EXTENT_M = 100.0
 THIN_M = 0.005  # half width given to a footprint with no area
 OVERLAP_M = 1e-4  # how far geometry must reach into a cell to occupy it
@@ -371,10 +373,40 @@ def _room_region(floor, selection):
     return cells, max(regions, key=lambda region: (len(region), min(region)))
 
 
-def openings(floor, selection):
+def _clusters(edges):
+    """Groups of cell edges with an end within OPENING_GAP_CELLS of an end of
+    another in the group: one opening, however ragged its edge."""
+    gap = OPENING_GAP_CELLS
+    buckets = defaultdict(list)
+    for index, edge in enumerate(edges):
+        for x, y in edge:
+            buckets[(x // gap, y // gap)].append((index, (x, y)))
+    seen = set()
+    for start in range(len(edges)):
+        if start in seen:
+            continue
+        seen.add(start)
+        group, queue = [], [start]
+        while queue:
+            here = queue.pop()
+            group.append(here)
+            for x, y in edges[here]:
+                for dx in (-1, 0, 1):
+                    for dy in (-1, 0, 1):
+                        for other, end in buckets.get((x // gap + dx, y // gap + dy), ()):
+                            if other not in seen and math.dist((x, y), end) <= gap:
+                                seen.add(other)
+                                queue.append(other)
+        yield [edges[index] for index in group]
+
+
+def openings(floor, selection, min_length=OPENING_MIN_M):
     """Segments (a, b) where the selected room's floor goes on beyond the
-    selection: candidates for `closed_doorways_xy_m`. Each is a straight run of
-    cell edges, and its ends are on the outline."""
+    selection: candidates for `closed_doorways_xy_m`. Cut edges that touch, or
+    are separated by no more than OPENING_GAP_CELLS cells (a stair-stepped or
+    ragged edge, noise in the floor beyond), are one opening, drawn as one
+    straight segment between its two farthest corners. Openings shorter than
+    `min_length` metres are dropped: a cell or two is noise, not a doorway."""
     cells, region = _room_region(floor, selection)
     cut = []  # (a, b) edge of a region cell whose neighbour is floor outside it
     for i, j in region:
@@ -382,20 +414,17 @@ def openings(floor, selection):
         for side, near in enumerate(((i, j - 1), (i + 1, j), (i, j + 1), (i - 1, j))):
             if near in cells and near not in region:
                 cut.append((corners[side], corners[(side + 1) % 4]))
-    def along_line(edge):
-        a, b = edge
-        step = (b[0] - a[0], b[1] - a[1])
-        return (step, a[1], a[0]) if step[1] == 0 else (step, a[0], a[1])
-
-    runs = []
-    for a, b in sorted(cut, key=along_line):
-        step = (b[0] - a[0], b[1] - a[1])
-        if runs and runs[-1][2] == step and runs[-1][1] == a:
-            runs[-1][1] = b
-        else:
-            runs.append([a, b, step])
-    return [[geometry.point((a[0] * CELL_M, a[1] * CELL_M)),
-             geometry.point((b[0] * CELL_M, b[1] * CELL_M))] for a, b, _ in runs]
+    found = []
+    for group in _clusters(sorted(cut)):
+        corners = sorted({corner for edge in group for corner in edge})
+        # Two sweeps find the farthest pair of a stretch that is nearly straight.
+        a = max(corners, key=lambda p: (math.dist(p, corners[0]), p))
+        b = max(corners, key=lambda p: (math.dist(p, a), p))
+        a, b = min(a, b), max(a, b)
+        if math.dist(a, b) * CELL_M >= min_length - 1e-9:
+            found.append([geometry.point((a[0] * CELL_M, a[1] * CELL_M)),
+                          geometry.point((b[0] * CELL_M, b[1] * CELL_M))])
+    return sorted(found)
 
 
 def outline(floor, selection=None):
