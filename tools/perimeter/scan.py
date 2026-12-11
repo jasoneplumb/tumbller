@@ -491,10 +491,23 @@ def _pieces(segment):
     return list(zip(points, points[1:]))
 
 
-def _filled(segments):
+def _side(triangle, face):
+    """+1 when the triangle's front (by winding) looks to the left of the
+    segment `face` it shows edge on, -1 to the right, 0 when it looks along
+    it or up or down."""
+    (ax, ay, az), (bx, by, bz), (cx, cy, cz) = triangle
+    nx = (by - ay) * (cz - az) - (bz - az) * (cy - ay)
+    ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az)
+    (px, py), (qx, qy) = face
+    across = nx * (py - qy) + ny * (qx - px)
+    return (across > 1e-12) - (across < -1e-12)
+
+
+def _filled(faces):
     """Cells between the faces seen edge on, one connected object at a time (faces
     that meet within a grid cell), so that an open face elsewhere cannot spoil the
-    pairing of a solid that happens to share a row with it."""
+    pairing of a solid that happens to share a row with it. `faces` are
+    (segment, side) pairs, `side` being which way the face looks (see _paired)."""
     parent = {}
 
     def root(key):
@@ -504,45 +517,64 @@ def _filled(segments):
         return key
 
     owner = {}
-    for index, segment in enumerate(segments):
+    for index, (segment, _) in enumerate(faces):
         parent.setdefault(index, index)
         for point in [p for piece in _pieces(segment) for p in piece]:
             key = (math.floor(point[0] / CELL_M + 1e-6), math.floor(point[1] / CELL_M + 1e-6))
             parent[root(index)] = root(owner.setdefault(key, index))
     groups = defaultdict(list)
-    for index, segment in enumerate(segments):
-        groups[root(index)].append(segment)
+    for index, face in enumerate(faces):
+        groups[root(index)].append(face)
     cells = set()
     for group in groups.values():
         cells |= _paired(group)
     return cells
 
 
-def _paired(segments):
-    """Cells between one object's faces seen edge on. A solid whose sides stand in the
-    band shows as pairs of faces; along each row (and column) of cell centres
-    the crossings are paired off and the cells between a pair are the solid's.
-    A line with an odd number of crossings is an open surface and fills nothing."""
-    cells = set()
+def _paired(faces):
+    """Cells inside one object's solids, from its faces seen edge on. A face
+    looks away from the solid it bounds (`side` is +1 when that is to the left
+    of the segment from its first to its second end, -1 to the right, 0 when
+    the mesh does not say). Along each row (and column) of cell centres, a
+    solid starts at a face that looks back along the line and ends at the next
+    face that looks forward, so a wall that looks into a room, an unmatched
+    face, or a solid that is not closed along the line fills nothing. A cell
+    is filled only when both its row and its column say so."""
+    result = None
     for axis in (0, 1):
         lines = defaultdict(set)
-        for a, b in segments:
+        for (a, b), side in faces:
             low, high = sorted((a[axis ^ 1], b[axis ^ 1]))
-            if high - low < 1e-9:
+            if high - low < 1e-9 or not side:
                 continue
+            # Which way the face looks along the line: the left normal of a->b
+            # is (-dy, dx).
+            looks = -side * (b[1] - a[1]) if axis == 0 else side * (b[0] - a[0])
             for k in cell_span(low, high):
                 at = (k + 0.5) * CELL_M
                 if low - 1e-9 <= at < high - 1e-9:
                     t = (at - a[axis ^ 1]) / (b[axis ^ 1] - a[axis ^ 1])
-                    lines[k].add(round(a[axis] + t * (b[axis] - a[axis]), 6))
+                    lines[k].add((round(a[axis] + t * (b[axis] - a[axis]), 6), looks > 0))
+        cells = set()
         for k, crossings in lines.items():
-            if len(crossings) % 2:
-                continue
-            ordered = sorted(crossings)
-            for start, end in zip(ordered[::2], ordered[1::2]):
-                for m in cell_span(start - 1e-6, end + 1e-6):
-                    cells.add((m, k) if axis == 0 else (k, m))
-    return cells
+            depth, start = 0, None
+            for position in sorted({at for at, _ in crossings}):
+                # Faces that end a solid come before those that start one, so
+                # that a face lying on another solid's does not undo it.
+                for forward in (True, False):
+                    if (position, forward) not in crossings:
+                        continue
+                    if forward and depth:
+                        depth -= 1
+                        if not depth:
+                            cells |= {(m, k) if axis == 0 else (k, m)
+                                      for m in cell_span(start - 1e-6, position + 1e-6)}
+                    elif not forward:
+                        if not depth:
+                            start = position
+                        depth += 1
+        result = cells if result is None else result & cells
+    return result
 
 
 def _solid(region):
@@ -577,13 +609,13 @@ def footprints(room, shell, band=HEIGHT_BAND_M, wall_margin=WALL_MARGIN_M):
         if points and _reaches_into(points, shell, wall_margin):
             covered, face = _occupied(points)
             if face:
-                faces.append(face)
+                faces.append((face, _side(triangle, face)))
             else:
                 cells |= covered
     cells |= _filled(faces)
     # A face the pairing did not reach (an open surface, or a post thinner
     # than the grid) still has to show up as something to avoid.
-    for face in faces:
+    for face, _ in faces:
         for piece in _pieces(face):
             near = _touched(piece)
             if not near & cells:

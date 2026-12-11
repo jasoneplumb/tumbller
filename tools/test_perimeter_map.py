@@ -384,6 +384,42 @@ class Rooms(unittest.TestCase):
             self.assertFalse(geometry.inside((2, 2), piece))
         self.assertFalse(any(geometry.inside((2, 2), p) for p in pieces))
 
+    def test_floor_between_inward_walls_and_a_box_stays_free(self):
+        """A scanned room: single wall faces that look into it, with gaps,
+        standing inside a shell drawn a little outside them, and a closed box.
+        Pairing a wall face with the box, or with the opposite wall, would
+        fill the floor between them."""
+        walls = []
+        for a, b in (((0.2, 0.2), (0.2, 2.6)), ((0.2, 3.0), (0.2, 3.8)),
+                     ((0.2, 3.8), (1.0, 3.8)), ((1.4, 3.8), (3.8, 3.8)),
+                     ((3.8, 3.8), (3.8, 3.2)), ((3.8, 2.8), (3.8, 0.2)),
+                     ((3.8, 0.2), (0.2, 0.2))):
+            walls += upright(a, b, 0, 1.8)
+        room = perimeter.survey(scene_of(level(0, 0, 4, 4, 0), walls, solid(1.5, 1.5, 2.5, 2.3)))
+        pieces = perimeter.footprints(room, geometry.normalise(ROOM))
+        box = geometry.normalise([(1.5, 1.5), (2.5, 1.5), (2.5, 2.3), (1.5, 2.3)])
+        self.assertIn(box, pieces)
+        for free in ((1.0, 1.9), (3.0, 1.9), (2.0, 1.0), (2.0, 3.0), (0.7, 0.7), (3.3, 3.3)):
+            self.assertFalse(any(geometry.contains(p, free) for p in pieces), free)
+        # Apart from the box, a footprint is only a strip along a wall face
+        # (the geometry in the band), never floor between them.
+        for piece in pieces:
+            if piece != box:
+                for x, y in piece:
+                    self.assertLessEqual(min(abs(x - 0.2), abs(x - 3.8), abs(y - 0.2), abs(y - 3.8)), 0.051)
+
+    def test_a_box_that_looks_inward_or_is_open_fills_nothing(self):
+        """Faces that look into a solid, or are not closed along a line, do
+        not bound one: only the cells next to them are kept."""
+        inward = []
+        for a, b in (((1, 1), (1, 2)), ((1, 2), (2, 2)), ((2, 2), (2, 1)), ((2, 1), (1, 1))):
+            inward += upright(a, b, 0, 0.8)
+        open_ended = upright((3, 1), (3, 2), 0, 0.8) + upright((3.4, 2), (3.4, 1), 0, 0.8)
+        room = perimeter.survey(scene_of(level(0, 0, 4, 4, 0), inward, open_ended))
+        pieces = perimeter.footprints(room, geometry.normalise(ROOM))
+        for free in ((1.5, 1.5), (3.2, 1.5)):
+            self.assertFalse(any(geometry.contains(p, free) for p in pieces), free)
+
     def test_the_approved_map_and_route_take_a_non_convex_obstacle(self):
         scene = scene_of(level(0, 0, 4, 4, 0), solid(1, 1, 3, 1.1), solid(1, 1.1, 1.1, 3))
         room_map = perimeter.approve(scene, square_review(

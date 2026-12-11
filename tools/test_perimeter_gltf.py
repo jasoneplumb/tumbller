@@ -215,6 +215,23 @@ class Geometry(Folder):
              "scale": [2, 2, 2]}])
         self.assert_points(self.triangle(doc), [(10, 5, 0), (10, 5, -2), (8, 5, 0)])
 
+    def test_a_mirrored_node_keeps_its_front_faces(self):
+        """The winding is reversed under a negative determinant, so the
+        triangle still looks the same way relative to the solid."""
+        def normal(points):
+            (ax, ay, az), (bx, by, bz), (cx, cy, cz) = points
+            return ((by - ay) * (cz - az) - (bz - az) * (cy - ay),
+                    (bz - az) * (cx - ax) - (bx - ax) * (cz - az),
+                    (bx - ax) * (cy - ay) - (by - ay) * (cx - ax))
+
+        plain = self.triangle(document(positions(CORNERS)))
+        mirrored = self.triangle(document(positions(CORNERS), nodes=[
+            {"mesh": 0, "scale": [-1, 1, 1]}]))
+        n, m = normal(plain), normal(mirrored)
+        # A surface normal under a mirror in x changes only its x sign; without
+        # the reversed winding the whole vector would be turned about.
+        self.assertEqual((m[0] + 0.0, m[1] + 0.0, m[2] + 0.0), (-n[0] + 0.0, n[1], n[2]))
+
     def test_malformed_transforms(self):
         data = positions(CORNERS)
         identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]

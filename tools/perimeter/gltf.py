@@ -424,6 +424,9 @@ def _walk(document, buffers, scene, warnings):
             meshes[mesh_index] = triangles
         placed = [tuple(_transform(matrix, point) for point in triangle)
                   for triangle in meshes[mesh_index]]
+        if _determinant(matrix) < 0:
+            # A mirrored node: its front faces are the reverse winding (glTF 3.7.4).
+            placed = [(a, c, b) for a, b, c in placed]
         parts.append(Part(str(node.get("name") or mesh.get("name") or what), placed))
     return parts
 
