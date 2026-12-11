@@ -4,6 +4,7 @@ the footprints of geometry in the robot's height band. These are proposals for
 the operator to review (map.py), not an approved map."""
 
 import math
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from dataclasses import dataclass
 
@@ -14,6 +15,10 @@ FLOOR_TILT_DEG = 10.0  # a support surface is this close to level
 WALL_TILT_DEG = 10.0  # a wall face is this close to vertical
 FLOOR_TOLERANCE_M = 0.03  # triangles of one level
 FLOOR_MIN_SHARE = 0.25  # of the largest level's area, to be chosen as the floor
+FLOOR_SPREAD_SIGMAS = 3.0  # the support tolerance, in standard deviations of the floor's height
+FLOOR_TOLERANCE_MAX_M = 0.08  # the most the support tolerance may grow to
+FLOOR_PLANE_TILT_MAX_DEG = 3.0  # a fitted floor plane tilts no more than this
+FLOOR_FIT_ROUNDS = 8
 WALL_HEIGHTS_M = (0.3, 1.0, 1.8)
 HEIGHT_BAND_M = (0.02, 0.6)  # above the floor; the robot is not yet measured
 WALL_MARGIN_M = 0.05  # geometry this close to the shell is the wall itself
@@ -75,6 +80,10 @@ class Survey:
     floor_elevation: float
     floor: list  # the floor's triangles, projected to XY
     walls: list  # (height above floor, (x, y), (x, y)) cross-sections
+    floor_spread: float = 0.0  # standard deviation of the floor's height about its plane, m
+    floor_tilt_deg: float = 0.0  # of the fitted plane; 0 when the floor was named or the fit is refused
+    floor_tolerance: float = FLOOR_TOLERANCE_M  # the support tolerance used
+    tolerance_limited: bool = False  # the spread asked for more than FLOOR_TOLERANCE_MAX_M
 
 
 def _tilt(triangle):
@@ -94,7 +103,7 @@ def _levels(flat):
     FLOOR_TOLERANCE_M from its lowest triangle, so a slope cannot chain into
     one level."""
     groups = []  # [lowest height, area-weighted height sum, area]
-    for height, area, _ in sorted(flat, key=lambda item: item[0]):
+    for height, area, *_ in sorted(flat, key=lambda item: item[0]):
         if not groups or height - groups[-1][0] > FLOOR_TOLERANCE_M:
             groups.append([height, 0.0, 0.0])
         groups[-1][1] += height * area
@@ -112,10 +121,96 @@ def _section(triangle, z):
     return (found[0], found[1]) if len(found) == 2 else None
 
 
+def _residual(plane, item):
+    """Height of a flat triangle above the plane (a, b, c): z = a x + b y + c."""
+    return item[0] - (plane[0] * item[3][0] + plane[1] * item[3][1] + plane[2])
+
+
+def _fit_plane(items):
+    """Area-weighted least-squares plane through the triangle centroids, or the
+    level one when they do not span a plane or it tilts too much."""
+    weight = sum(item[1] for item in items)
+    if weight <= 0:
+        raise SurveyError("the floor plane fits no horizontal surface")
+    mx, my, mz = (sum(item[1] * v for item, v in zip(items, column)) / weight
+                  for column in ([i[3][0] for i in items], [i[3][1] for i in items],
+                                 [i[0] for i in items]))
+    sxx = sum(i[1] * (i[3][0] - mx) ** 2 for i in items)
+    syy = sum(i[1] * (i[3][1] - my) ** 2 for i in items)
+    sxy = sum(i[1] * (i[3][0] - mx) * (i[3][1] - my) for i in items)
+    sxz = sum(i[1] * (i[3][0] - mx) * (i[0] - mz) for i in items)
+    syz = sum(i[1] * (i[3][1] - my) * (i[0] - mz) for i in items)
+    det = sxx * syy - sxy * sxy
+    if det > 1e-9 * max(sxx * syy, 1e-12):
+        a, b = (sxz * syy - syz * sxy) / det, (syz * sxx - sxz * sxy) / det
+        if math.hypot(a, b) <= math.tan(math.radians(FLOOR_PLANE_TILT_MAX_DEG)):
+            return (a, b, mz - a * mx - b * my)
+    return (0.0, 0.0, mz)
+
+
+def _tolerance(plane, items):
+    """(support tolerance, whether the limit capped it) for the spread about
+    `plane` of `items`, which the caller takes from within FLOOR_TOLERANCE_MAX_M
+    of it: measuring only what the current tolerance keeps would shrink the
+    spread it asks for."""
+    weight = sum(item[1] for item in items)
+    if weight <= 0:
+        raise SurveyError("the floor plane fits no horizontal surface")
+    sigma = math.sqrt(sum(item[1] * _residual(plane, item) ** 2 for item in items) / weight)
+    wanted = max(FLOOR_TOLERANCE_M, FLOOR_SPREAD_SIGMAS * sigma)
+    return min(wanted, FLOOR_TOLERANCE_MAX_M), wanted > FLOOR_TOLERANCE_MAX_M
+
+
+def _connected(items):
+    """The items on the largest connected stretch of floor (on the outline's
+    grid), so a flat surface elsewhere at about the floor's height is not
+    taken as floor."""
+    cells = [floor_cells([tuple((p[0], p[1]) for p in item[2])]) for item in items]
+    regions = list(_regions(set().union(*cells)))
+    if not regions:
+        return items
+    largest = max(regions, key=lambda region: (len(region), min(region)))
+    return [item for item, own in zip(items, cells) if own & largest]
+
+
+def _fit_floor(flat):
+    """(plane, tolerance, limited, members) of the dominant horizontal surface that is
+    lowest and has at least FLOOR_MIN_SHARE of the best support. The seed is
+    the height window with the most area, so a noisy floor is found at its
+    middle, not at its lower edge; a plane fitted to what it supports then
+    follows a slight tilt, and the tolerance follows the spread about it."""
+    ordered = sorted(flat, key=lambda item: item[0])
+    heights = [item[0] for item in ordered]
+    total = [0.0]
+    for item in ordered:
+        total.append(total[-1] + item[1])
+    support = [total[bisect_right(heights, h + FLOOR_TOLERANCE_M)]
+               - total[bisect_left(heights, h - FLOOR_TOLERANCE_M)] for h in heights]
+    wanted = FLOOR_MIN_SHARE * max(support)
+    candidates = [i for i, value in enumerate(support) if value >= wanted]
+    cluster = [candidates[0]]
+    for i in candidates[1:]:
+        if heights[i] - heights[cluster[-1]] > 2 * FLOOR_TOLERANCE_M:
+            break
+        cluster.append(i)
+    peak = heights[max(cluster, key=lambda i: (support[i], -i))]
+    members = [item for item in ordered if abs(item[0] - peak) <= FLOOR_TOLERANCE_M]
+    plane, tolerance, limited = (0.0, 0.0, peak), FLOOR_TOLERANCE_M, False
+    for _ in range(FLOOR_FIT_ROUNDS):
+        plane = _fit_plane(members)
+        tolerance, limited = _tolerance(plane, _connected(
+            [item for item in ordered if abs(_residual(plane, item)) <= FLOOR_TOLERANCE_MAX_M]))
+        update = _connected([item for item in ordered if abs(_residual(plane, item)) <= tolerance])
+        if [id(item) for item in update] == [id(item) for item in members]:
+            break
+        members = update
+    return plane, tolerance, limited, members
+
+
 def survey(scene, frame=Frame(), floor_elevation=None):
-    """The `Survey` of a `gltf.Scene`. The floor is the lowest level with at
-    least FLOOR_MIN_SHARE of the largest level's area, unless
-    `floor_elevation` names one."""
+    """The `Survey` of a `gltf.Scene`. The floor is the lowest dominant
+    horizontal surface (see `_fit_floor`), unless `floor_elevation` names a
+    level, which is then taken as level with FLOOR_TOLERANCE_M."""
     triangles = frame.apply(scene.triangles())
     coordinates = [p for triangle in triangles for p in triangle]
     for axis in range(3):
@@ -130,31 +225,36 @@ def survey(scene, frame=Frame(), floor_elevation=None):
         if tilt is None:
             continue
         if tilt >= level_cos:
-            flat.append((sum(p[2] for p in triangle) / 3, area, triangle))
+            flat.append((sum(p[2] for p in triangle) / 3, area, triangle,
+                         tuple(sum(p[i] for p in triangle) / 3 for i in (0, 1))))
         elif tilt <= wall_cos:
             upright.append(triangle)
     levels = _levels(flat)
     if not levels:
         raise SurveyError("no horizontal surface to take as the floor")
     if floor_elevation is None:
-        largest = max(level.area for level in levels)
-        chosen = next(level for level in levels if level.area >= FLOOR_MIN_SHARE * largest)
+        plane, tolerance, limited, members = _fit_floor(flat)
     else:
         chosen = min(levels, key=lambda level: abs(level.elevation - floor_elevation))
         if abs(chosen.elevation - floor_elevation) > FLOOR_TOLERANCE_M:
             raise SurveyError("no horizontal surface at %g m" % floor_elevation)
-    elevation = chosen.elevation
-    # By distance from the chosen height, not by level: a noisy floor that
-    # straddles two levels is still one floor.
-    floor = [tuple((p[0], p[1]) for p in triangle) for height, _, triangle in flat
-             if abs(height - elevation) <= FLOOR_TOLERANCE_M]
+        plane, tolerance, limited = (0.0, 0.0, chosen.elevation), FLOOR_TOLERANCE_M, False
+        members = [item for item in flat if abs(_residual(plane, item)) <= tolerance]
+    # By distance from the plane, not by level: a noisy floor that straddles
+    # several levels is still one floor.
+    weight = sum(item[1] for item in members)
+    spread = math.sqrt(sum(item[1] * _residual(plane, item) ** 2 for item in members) / weight)
+    cx, cy = (sum(item[1] * item[3][i] for item in members) / weight for i in (0, 1))
+    elevation = plane[0] * cx + plane[1] * cy + plane[2]
+    floor = [tuple((p[0], p[1]) for p in item[2]) for item in members]
     walls = []
     for height in WALL_HEIGHTS_M:
         for triangle in upright:
             segment = _section(triangle, elevation + height)
             if segment:
                 walls.append((height,) + segment)
-    return Survey(frame, triangles, levels, elevation, floor, walls)
+    return Survey(frame, triangles, levels, elevation, floor, walls, spread,
+                  math.degrees(math.atan(math.hypot(plane[0], plane[1]))), tolerance, limited)
 
 
 # --- Floor support and outline ----------------------------------------------

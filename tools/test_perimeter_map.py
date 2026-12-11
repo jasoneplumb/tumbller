@@ -6,6 +6,7 @@ import io
 import json
 import math
 import os
+import random
 import struct
 import sys
 import tempfile
@@ -215,6 +216,46 @@ class Rooms(unittest.TestCase):
                          level(1.5, 0, 2, 2, 0.035))
         shell, holes = perimeter.outline(perimeter.survey(scene).floor)
         self.assertEqual((shell, holes), (geometry.normalise(SQUARE), []))
+
+    def noisy_floor(self, noise, tilt_deg=1.0, size=(5, 4), step=0.25):
+        """A floor of small squares with seeded height noise and a slight tilt
+        along x, plus a ceiling."""
+        rng = random.Random(7)
+        slope = math.tan(math.radians(tilt_deg))
+        squares = []
+        for i in range(int(size[0] / step)):
+            for j in range(int(size[1] / step)):
+                x = i * step
+                squares += level(x, j * step, x + step, (j + 1) * step,
+                                 slope * (x + step / 2) + rng.uniform(-noise, noise))
+        return scene_of(squares, level(0, 0, size[0], size[1], 2.5))
+
+    def test_a_noisy_tilted_floor_is_recovered_in_one_piece(self):
+        room = perimeter.survey(self.noisy_floor(0.02))
+        shell, holes = perimeter.outline(room.floor)
+        self.assertEqual((shell, holes), (geometry.normalise([[0, 0], [5, 0], [5, 4], [0, 4]]), []))
+        self.assertLess(abs(room.floor_elevation - math.tan(math.radians(1)) * 2.5), 0.01)
+        self.assertAlmostEqual(room.floor_tilt_deg, 1.0, delta=0.2)
+        self.assertTrue(0.005 < room.floor_spread < 0.02)
+        self.assertGreater(room.floor_tolerance, perimeter.scan.FLOOR_TOLERANCE_M)
+        self.assertFalse(room.tolerance_limited)
+
+    def test_a_separate_surface_near_the_floor_height_is_not_floor(self):
+        scene = scene_of(level(0, 0, 4, 4, 0.0), level(6, 0, 7, 1, 0.05))
+        room = perimeter.survey(scene)
+        self.assertEqual(max(p[0] for t in room.floor for p in t), 4)
+        self.assertEqual((room.floor_spread, room.floor_tolerance), (0.0, perimeter.scan.FLOOR_TOLERANCE_M))
+
+    def test_a_floor_noisier_than_the_limit_says_so(self):
+        room = perimeter.survey(self.noisy_floor(0.09, tilt_deg=0))
+        self.assertTrue(room.tolerance_limited)
+        self.assertEqual(room.floor_tolerance, perimeter.scan.FLOOR_TOLERANCE_MAX_M)
+
+    def test_inspect_reports_the_floor_spread_and_tilt(self):
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as root:
+            mapimport.main(["inspect", FIXTURES, "--svg", os.path.join(root, "a.svg")], out)
+        self.assertIn("height spread 0.0 mm, tilt 0.00 deg", out.getvalue())
 
     def test_missing_floor_and_implausible_scale(self):
         with self.assertRaisesRegex(perimeter.SurveyError, "floor"):

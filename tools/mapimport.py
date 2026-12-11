@@ -91,10 +91,17 @@ def cmd_inspect(args, out):
         out.write("warning: %s\n" % warning)
     out.write("meshes: %s\n" % ", ".join(
         "%s (%d triangles)" % (part.name, len(part.triangles)) for part in scene.parts))
+    nearest = min(room.levels, key=lambda level: abs(level.elevation - room.floor_elevation))
     for level in room.levels:
         out.write("level %.3f m: %.2f m2%s\n"
-                  % (level.elevation, level.area,
-                     "  <- floor" if abs(level.elevation - room.floor_elevation) < 1e-9 else ""))
+                  % (level.elevation, level.area, "  <- floor" if level is nearest else ""))
+    out.write("floor: %.3f m, height spread %.1f mm, tilt %.2f deg, support tolerance %.1f mm\n"
+              % (room.floor_elevation, room.floor_spread * 1000, room.floor_tilt_deg,
+                 room.floor_tolerance * 1000))
+    if room.tolerance_limited:
+        out.write("warning: the floor's spread wants more than the %.0f mm limit; "
+                  "parts of the floor may be left out, so check the preview\n"
+                  % (perimeter.scan.FLOOR_TOLERANCE_MAX_M * 1000))
     out.write("proposed shell: %s\n" % json.dumps(shell))
     out.write("holes in the floor: %d\n" % len(holes))
     if selection:
