@@ -92,14 +92,14 @@ def cmd_inspect(args, out):
         out.write("warning: %s\n" % warning)
     out.write("meshes: %s\n" % ", ".join(
         "%s (%d triangles)" % (part.name, len(part.triangles)) for part in scene.parts))
-    # A noisy or tilted floor spans several levels: mark each one the support
-    # tolerance reaches, and at least the nearest.
-    nearest = min(room.levels, key=lambda level: abs(level.elevation - room.floor_elevation))
-    for level in room.levels:
-        within = abs(level.elevation - room.floor_elevation) <= room.floor_tolerance
+    # A noisy or tilted floor spans several levels: mark each one that holds
+    # part of the floor itself. A separate surface at the same height shares a
+    # level with the floor, so the mark says where the floor is, not that the
+    # whole level is floor.
+    for index, level in enumerate(room.levels):
         out.write("level %.3f m: %.2f m2%s\n"
                   % (level.elevation, level.area,
-                     "  <- floor" if level is nearest or within else ""))
+                     "  <- floor" if index in room.floor_levels else ""))
     out.write("floor: %.3f m, height spread %.1f mm, tilt %.2f deg, support tolerance %.1f mm\n"
               % (room.floor_elevation, room.floor_spread * 1000, room.floor_tilt_deg,
                  room.floor_tolerance * 1000))

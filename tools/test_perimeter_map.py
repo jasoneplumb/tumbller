@@ -251,6 +251,32 @@ class Rooms(unittest.TestCase):
         self.assertTrue(room.tolerance_limited)
         self.assertEqual(room.floor_tolerance, perimeter.scan.FLOOR_TOLERANCE_MAX_M)
 
+    def test_a_floor_tilted_past_the_limit_is_not_fitted(self):
+        """The plane fit is refused, the floor is taken as level, and only a
+        part of the sloping surface is supported: the preview shows it."""
+        scene = self.noisy_floor(0.02, tilt_deg=5)
+        room = perimeter.survey(scene)
+        self.assertEqual(room.floor_tilt_deg, 0)
+        self.assertLess(len(room.floor), len(perimeter.survey(self.noisy_floor(0.02)).floor) / 4)
+
+    def test_levels_holding_floor_are_marked_not_those_merely_near_it(self):
+        """A floor over two levels, and a shelf level between the support
+        tolerance and the floor that holds none of it."""
+        rng = random.Random(3)
+        squares = []
+        for i in range(16):
+            for j in range(16):
+                squares += level(i / 4, j / 4, (i + 1) / 4, (j + 1) / 4, rng.uniform(-0.025, 0.025))
+        scene = scene_of(squares, level(6, 0, 7, 1, 0.045))
+        room = perimeter.survey(scene)
+        self.assertGreater(room.floor_tolerance, 0.03)
+        shelf = min(range(len(room.levels)), key=lambda i: abs(room.levels[i].elevation - 0.045))
+        self.assertLess(abs(room.levels[shelf].elevation - room.floor_elevation),
+                        room.floor_tolerance + 0.03)
+        self.assertNotIn(shelf, room.floor_levels)
+        self.assertGreater(len(room.floor_levels), 1)
+        self.assertEqual(max(p[0] for t in room.floor for p in t), 4)
+
     def test_a_fitted_floor_is_found_again_from_its_elevation(self):
         scene = self.noisy_floor(0.02, tilt_deg=2.5)
         room = perimeter.survey(scene)

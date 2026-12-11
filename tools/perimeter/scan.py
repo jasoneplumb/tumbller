@@ -85,6 +85,7 @@ class Survey:
     floor_tolerance: float = FLOOR_TOLERANCE_M  # the support tolerance used
     tolerance_limited: bool = False  # the spread asked for more than FLOOR_TOLERANCE_MAX_M
     floor_fitted: bool = True  # False when a named level was taken as level
+    floor_levels: tuple = ()  # indices into `levels` of those holding part of the floor
 
 
 def _tilt(triangle):
@@ -102,14 +103,15 @@ def _tilt(triangle):
 def _levels(flat):
     """Group (height, area, triangle) into levels, each spanning at most
     FLOOR_TOLERANCE_M from its lowest triangle, so a slope cannot chain into
-    one level."""
+    one level. Also the lowest height of each, to place a triangle in its level."""
     groups = []  # [lowest height, area-weighted height sum, area]
     for height, area, *_ in sorted(flat, key=lambda item: item[0]):
         if not groups or height - groups[-1][0] > FLOOR_TOLERANCE_M:
             groups.append([height, 0.0, 0.0])
         groups[-1][1] += height * area
         groups[-1][2] += area
-    return [Level(total / area, area) for _, total, area in groups]
+    return ([Level(total / area, area) for _, total, area in groups],
+            [lowest for lowest, _, _ in groups])
 
 
 def _section(triangle, z):
@@ -243,7 +245,7 @@ def survey(scene, frame=Frame(), floor_elevation=None, fitted=False):
                          tuple(sum(p[i] for p in triangle) / 3 for i in (0, 1))))
         elif tilt <= wall_cos:
             upright.append(triangle)
-    levels = _levels(flat)
+    levels, lowest = _levels(flat)
     if not levels:
         raise SurveyError("no horizontal surface to take as the floor")
     if floor_elevation is None or fitted:
@@ -269,7 +271,8 @@ def survey(scene, frame=Frame(), floor_elevation=None, fitted=False):
                 walls.append((height,) + segment)
     return Survey(frame, triangles, levels, elevation, floor, walls, spread,
                   math.degrees(math.atan(math.hypot(plane[0], plane[1]))), tolerance, limited,
-                  floor_elevation is None or fitted)
+                  floor_elevation is None or fitted,
+                  tuple(sorted({bisect_right(lowest, item[0]) - 1 for item in members})))
 
 
 # --- Floor support and outline ----------------------------------------------
