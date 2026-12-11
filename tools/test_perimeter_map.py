@@ -277,6 +277,49 @@ class Rooms(unittest.TestCase):
         self.assertGreater(len(room.floor_levels), 1)
         self.assertEqual(max(p[0] for t in room.floor for p in t), 4)
 
+    def test_raised_patch_inside_the_tolerance_is_floor_and_a_box_on_it_is_not(self):
+        """A noisy floor widens the support tolerance past the band's lower
+        edge. A level patch between the two is floor, so it gives no
+        footprint; a box standing on it does."""
+        rng = random.Random(5)
+        squares = []
+        for i in range(16):
+            for j in range(16):
+                if 4 <= i < 8 and 4 <= j < 8:
+                    continue  # the patch is here
+                squares += level(i / 4, j / 4, (i + 1) / 4, (j + 1) / 4, rng.uniform(-0.03, 0.03))
+        patch = 0.04
+        box = level(1.25, 1.25, 1.75, 1.75, patch + 0.8)
+        corners = [(1.25, 1.25), (1.75, 1.25), (1.75, 1.75), (1.25, 1.75)]
+        for a, b in zip(corners, corners[1:] + corners[:1]):
+            box += upright(a, b, patch, patch + 0.8)
+        flat = scene_of(squares, level(1, 1, 2, 2, patch))
+        room = perimeter.survey(flat)
+        self.assertGreater(room.floor_tolerance, patch)
+        self.assertGreater(patch, perimeter.scan.HEIGHT_BAND_M[0])
+        shell, holes = perimeter.outline(room.floor)
+        self.assertEqual(holes, [])
+        self.assertEqual(perimeter.footprints(room, shell), [])
+        room = perimeter.survey(scene_of(squares, level(1, 1, 2, 2, patch), box))
+        found = perimeter.footprints(room, shell)
+        self.assertEqual(len(found), 1)
+        xs = [p[0] for p in found[0]]
+        ys = [p[1] for p in found[0]]
+        self.assertEqual((min(xs), max(xs), min(ys), max(ys)), (1.25, 1.75, 1.25, 1.75))
+
+    def test_named_level_does_not_exempt_a_separate_surface_near_it(self):
+        """With --floor, every flat triangle within 3 cm joins the floor
+        list; only the connected stretch is exempt from being an obstacle."""
+        shelf = level(6, 0, 7, 1, 0.025) + upright((6, 0), (7, 0), 0.025, 0.6)
+        room = perimeter.survey(scene_of(level(0, 0, 4, 4, 0), shelf), floor_elevation=0)
+        self.assertEqual(len(room.floor_members), 2)  # the floor's two triangles, not the shelf's
+        self.assertNotEqual(perimeter.footprints(room, [[0, 0], [8, 0], [8, 4], [0, 4]]), [])
+
+    def test_inspect_reports_the_height_band(self):
+        status, out, _ = run("inspect", FIXTURES)
+        self.assertEqual(status, 0)
+        self.assertIn("height band: 0.02 to 0.6 m above the floor", out)
+
     def test_a_fitted_floor_is_found_again_from_its_elevation(self):
         scene = self.noisy_floor(0.02, tilt_deg=2.5)
         room = perimeter.survey(scene)

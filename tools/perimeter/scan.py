@@ -88,6 +88,7 @@ class Survey:
     tolerance_limited: bool = False  # the spread asked for more than FLOOR_TOLERANCE_MAX_M
     floor_fitted: bool = True  # False when a named level was taken as level
     floor_levels: tuple = ()  # indices into `levels` of those holding part of the floor
+    floor_members: frozenset = frozenset()  # the floor's triangles (3D); never obstacles
 
 
 def _tilt(triangle):
@@ -274,7 +275,8 @@ def survey(scene, frame=Frame(), floor_elevation=None, fitted=False):
     return Survey(frame, triangles, levels, elevation, floor, walls, spread,
                   math.degrees(math.atan(math.hypot(plane[0], plane[1]))), tolerance, limited,
                   floor_elevation is None or fitted,
-                  tuple(sorted({bisect_right(lowest, item[0]) - 1 for item in members})))
+                  tuple(sorted({bisect_right(lowest, item[0]) - 1 for item in members})),
+                  frozenset(item[2] for item in _connected(members)))
 
 
 # --- Floor support and outline ----------------------------------------------
@@ -626,12 +628,17 @@ def footprints(room, shell, band=HEIGHT_BAND_M, wall_margin=WALL_MARGIN_M):
     shell, to the CELL_M grid: the connected occupied regions, traced as they
     are, so an L-shaped wall run stays an L. Geometry within `wall_margin` of
     the shell is the wall. A region round a patch of floor is cut so that the
-    polygons have no holes; they may then share an edge."""
+    polygons have no holes; they may then share an edge. A triangle that is
+    part of the fitted floor is never an obstacle, whatever its height: the
+    support tolerance can exceed the band's lower edge, and a near-level
+    surface in between is floor (it supports the outline), not something to
+    avoid. Membership is used rather than raising the band by the tolerance,
+    which would also hide real low obstacles."""
     low, high = room.floor_elevation + band[0], room.floor_elevation + band[1]
     cells, faces = set(), []
     for triangle in room.triangles:
         heights = [p[2] for p in triangle]
-        if max(heights) < low or min(heights) > high:
+        if max(heights) < low or min(heights) > high or triangle in room.floor_members:
             continue
         clipped = _clip(_clip(list(triangle), low, True), high, False)
         points = [(p[0], p[1]) for p in clipped]
