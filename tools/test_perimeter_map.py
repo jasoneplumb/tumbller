@@ -307,6 +307,14 @@ class Rooms(unittest.TestCase):
         ys = [p[1] for p in found[0]]
         self.assertEqual((min(xs), max(xs), min(ys), max(ys)), (1.25, 1.75, 1.25, 1.75))
 
+    def test_named_level_does_not_exempt_a_separate_surface_near_it(self):
+        """With --floor, every flat triangle within 3 cm joins the floor
+        list; only the connected stretch is exempt from being an obstacle."""
+        shelf = level(6, 0, 7, 1, 0.025) + upright((6, 0), (7, 0), 0.025, 0.6)
+        room = perimeter.survey(scene_of(level(0, 0, 4, 4, 0), shelf), floor_elevation=0)
+        self.assertEqual(len(room.floor_members), 2)  # the floor's two triangles, not the shelf's
+        self.assertNotEqual(perimeter.footprints(room, [[0, 0], [8, 0], [8, 4], [0, 4]]), [])
+
     def test_inspect_reports_the_height_band(self):
         status, out, _ = run("inspect", FIXTURES)
         self.assertEqual(status, 0)

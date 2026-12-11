@@ -276,7 +276,7 @@ def survey(scene, frame=Frame(), floor_elevation=None, fitted=False):
                   math.degrees(math.atan(math.hypot(plane[0], plane[1]))), tolerance, limited,
                   floor_elevation is None or fitted,
                   tuple(sorted({bisect_right(lowest, item[0]) - 1 for item in members})),
-                  frozenset(item[2] for item in members))
+                  frozenset(item[2] for item in _connected(members)))
 
 
 # --- Floor support and outline ----------------------------------------------
