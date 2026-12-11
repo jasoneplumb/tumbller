@@ -86,7 +86,8 @@ def cmd_inspect(args, out):
     room = perimeter.survey(scene, frame, args.floor)
     selection = read_selection(args)
     shell, holes = perimeter.outline(room.floor, selection)
-    openings = perimeter.openings(room.floor, selection) if selection else []
+    openings = (perimeter.openings(room.floor, selection, args.min_opening)
+                if selection else [])
     boxes = perimeter.footprints(room, shell)
     for warning in scene.warnings:
         out.write("warning: %s\n" % warning)
@@ -178,6 +179,9 @@ def main(argv=None, out=None):
                      "(after --up-axis, --scale and --origin)")
     sub.add_argument("--room-file", help="the room as a polygon: a JSON list of [x, y], "
                      "or an object with it as room_selection_xy_m")
+    sub.add_argument("--min-opening", type=float, default=perimeter.scan.OPENING_MIN_M,
+                     metavar="M", help="with a room selection, drop openings through floor "
+                     "shorter than this, metres (default %(default)g)")
     sub.set_defaults(func=cmd_inspect)
 
     sub = commands.add_parser("approve", help="the map from a filled-in review")
