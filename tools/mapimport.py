@@ -108,6 +108,8 @@ def cmd_inspect(args, out):
         out.write("warning: the floor's spread wants more than the %.0f mm limit; "
                   "parts of the floor may be left out, so check the preview\n"
                   % (perimeter.scan.FLOOR_TOLERANCE_MAX_M * 1000))
+    out.write("height band: %g to %g m above the floor (the floor's own triangles are never "
+              "obstacles)\n" % perimeter.scan.HEIGHT_BAND_M)
     out.write("proposed shell: %s\n" % json.dumps(shell))
     out.write("holes in the floor: %d\n" % len(holes))
     if selection:
