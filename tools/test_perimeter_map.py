@@ -364,6 +364,20 @@ class Rooms(unittest.TestCase):
             recorded = json.load(handle)["height_band_m"]
         self.assertGreater(recorded[0], perimeter.scan.HEIGHT_BAND_M[0])
         self.assertEqual(recorded[1], 0.6)
+        # A review without the band gets the same default, so the map matches.
+        with open(os.path.join(root.name, "review.json")) as handle:
+            filled = json.load(handle)
+        filled.update(map_id="rough", up_axis_confirmed=True, start_xy_m=[1, 1],
+                      start_yaw_ccw_rad=0.0, measurements=[
+                          {"from_xy_m": [0, 1], "to_xy_m": [5, 1], "tape_m": 5.0},
+                          {"from_xy_m": [3, 0], "to_xy_m": [3, 4], "tape_m": 4.0}])
+        scene = perimeter.load_scene(source)
+        recorded_map = perimeter.approve(scene, filled)
+        del filled["height_band_m"]
+        omitted_map = perimeter.approve(scene, filled)
+        self.assertEqual(len(recorded_map.obstacles), 1)
+        self.assertEqual(omitted_map.obstacles, recorded_map.obstacles)
+        self.assertEqual(omitted_map.checks["height_band_m"], recorded)
         status, out, _ = run("inspect", source, "--band", "0.02", "0.6")
         self.assertIn("height band: 0.02 to 0.6 m", out)
         self.assertNotIn("not reported as an obstacle", out)
