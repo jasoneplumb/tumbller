@@ -50,7 +50,7 @@ def read_selection(args):
     return None
 
 
-def review_template(room, shell, holes, selection=None, openings=()):
+def review_template(room, shell, holes, selection=None, openings=(), band=None):
     """A review for `approve`, filled with the proposals. The empty fields are
     the operator's to give, and approval fails until they are."""
     return {
@@ -64,6 +64,7 @@ def review_template(room, shell, holes, selection=None, openings=()):
         "up_axis_confirmed": False,
         "floor_elevation_m": round(room.floor_elevation, 4),
         "floor_fit": "plane" if room.floor_fitted else "level",
+        "height_band_m": list(band or perimeter.scan.default_band(room)),
         "room_shell_xy_m": shell,
         "closed_doorways_xy_m": [],
         "added_obstacles_xy_m": [],
@@ -88,7 +89,10 @@ def cmd_inspect(args, out):
     shell, holes = perimeter.outline(room.floor, selection)
     openings = (perimeter.openings(room.floor, selection, args.min_opening)
                 if selection else [])
-    boxes = perimeter.footprints(room, shell)
+    band = tuple(args.band) if args.band else perimeter.scan.default_band(room)
+    if not 0 <= band[0] < band[1]:
+        raise perimeter.MapError("--band must rise from 0 or more: LOW below HIGH")
+    boxes = perimeter.footprints(room, shell, band)
     for warning in scene.warnings:
         out.write("warning: %s\n" % warning)
     out.write("meshes: %s\n" % ", ".join(
@@ -109,7 +113,13 @@ def cmd_inspect(args, out):
                   "parts of the floor may be left out, so check the preview\n"
                   % (perimeter.scan.FLOOR_TOLERANCE_MAX_M * 1000))
     out.write("height band: %g to %g m above the floor (the floor's own triangles are never "
-              "obstacles)\n" % perimeter.scan.HEIGHT_BAND_M)
+              "obstacles)\n" % band)
+    if not args.band and band[0] > perimeter.scan.HEIGHT_BAND_M[0]:
+        out.write("note: the band starts at the floor's support tolerance, above the usual "
+                  "%g m, so geometry lower than %g m above the floor is not reported as an "
+                  "obstacle; add low or thin things by hand, or leave them to live sensing "
+                  "(set --band LOW HIGH to change this)\n"
+                  % (perimeter.scan.HEIGHT_BAND_M[0], band[0]))
     out.write("proposed shell: %s\n" % json.dumps(shell))
     out.write("holes in the floor: %d\n" % len(holes))
     if selection:
@@ -120,7 +130,7 @@ def cmd_inspect(args, out):
         out.write("obstacle footprint: %s\n" % json.dumps(box))
     if args.review_out:
         write_text(args.review_out, json.dumps(
-            review_template(room, shell, holes, selection, openings), indent=2) + "\n")
+            review_template(room, shell, holes, selection, openings, band), indent=2) + "\n")
     if args.svg:
         write_text(args.svg, preview.svg(room, shell, boxes, selection=selection,
                                          openings=openings))
@@ -181,6 +191,10 @@ def main(argv=None, out=None):
                      "(after --up-axis, --scale and --origin)")
     sub.add_argument("--room-file", help="the room as a polygon: a JSON list of [x, y], "
                      "or an object with it as room_selection_xy_m")
+    sub.add_argument("--band", type=float, nargs=2, metavar=("LOW", "HIGH"),
+                     help="the obstacle height band, metres above the floor (default: "
+                     "%g to %g, with LOW raised to the floor's support tolerance when a noisy "
+                     "floor widened it past its 3 cm minimum)" % perimeter.scan.HEIGHT_BAND_M)
     sub.add_argument("--min-opening", type=float, default=perimeter.scan.OPENING_MIN_M,
                      metavar="M", help="with a room selection, drop openings through floor "
                      "shorter than this, metres (default %(default)g)")
