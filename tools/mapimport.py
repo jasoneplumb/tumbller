@@ -193,8 +193,8 @@ def main(argv=None, out=None):
                      "or an object with it as room_selection_xy_m")
     sub.add_argument("--band", type=float, nargs=2, metavar=("LOW", "HIGH"),
                      help="the obstacle height band, metres above the floor (default: "
-                     "%g to %g, with LOW raised to the floor's support tolerance when that "
-                     "is larger)" % perimeter.scan.HEIGHT_BAND_M)
+                     "%g to %g, with LOW raised to the floor's support tolerance when a noisy "
+                     "floor widened it past its 3 cm minimum)" % perimeter.scan.HEIGHT_BAND_M)
     sub.add_argument("--min-opening", type=float, default=perimeter.scan.OPENING_MIN_M,
                      metavar="M", help="with a room selection, drop openings through floor "
                      "shorter than this, metres (default %(default)g)")
