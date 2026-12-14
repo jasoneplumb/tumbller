@@ -320,6 +320,58 @@ class Rooms(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertIn("height band: 0.02 to 0.6 m above the floor", out)
 
+    def rough_floor_with_box(self):
+        """A floor noisy enough for a tolerance past the fixed 2 cm edge, with
+        ramps of rough near-floor geometry (too tilted to be floor, and lower
+        than the tolerance) and a box."""
+        floor = self.noisy_floor(0.04, tilt_deg=0).parts[0].triangles
+        ramps = []
+        for x in (0.5, 1.0, 3.5, 4.0):
+            ramps += quad((x, 0.0, -0.5), (x + 0.25, 0.06, -0.5),
+                          (x + 0.25, 0.06, -0.75), (x, 0.0, -0.75))
+        box = level(2, 2, 2.5, 2.5, 0.8)
+        corners = [(2, 2), (2.5, 2), (2.5, 2.5), (2, 2.5)]
+        for a, b in zip(corners, corners[1:] + corners[:1]):
+            box += upright(a, b, 0.0, 0.8)
+        return scene_of(floor, ramps, box)
+
+    def test_the_default_band_starts_at_a_rough_floors_tolerance(self):
+        scene = self.rough_floor_with_box()
+        room = perimeter.survey(scene)
+        low, high = perimeter.scan.default_band(room)
+        self.assertGreater(room.floor_tolerance, perimeter.scan.FLOOR_TOLERANCE_M)
+        self.assertEqual((low, high), (room.floor_tolerance, perimeter.scan.HEIGHT_BAND_M[1]))
+        shell, _ = perimeter.outline(room.floor)
+        found = perimeter.footprints(room, shell)
+        self.assertEqual(len(found), 1)
+        xs = [p[0] for p in found[0]]
+        ys = [p[1] for p in found[0]]
+        self.assertEqual((min(xs), max(xs), min(ys), max(ys)), (2, 2.5, 2, 2.5))
+        # A band given is used as given: from 2 cm the ramps are obstacles too.
+        self.assertGreater(len(perimeter.footprints(room, shell, (0.02, 0.6))), 1)
+
+    def test_inspect_says_when_the_band_was_raised_and_the_review_records_it(self):
+        root = tempfile.TemporaryDirectory()
+        self.addCleanup(root.cleanup)
+        source = os.path.join(root.name, "rough.glb")
+        write_glb(source, self.rough_floor_with_box().parts[0].triangles)
+        status, out, _ = run("inspect", source, "--review-out",
+                             os.path.join(root.name, "review.json"))
+        self.assertEqual(status, 0)
+        self.assertRegex(out, r"height band: 0\.0[5-8]\d* to 0\.6 m")
+        self.assertIn("is not reported as an obstacle", out)
+        with open(os.path.join(root.name, "review.json")) as handle:
+            recorded = json.load(handle)["height_band_m"]
+        self.assertGreater(recorded[0], perimeter.scan.HEIGHT_BAND_M[0])
+        self.assertEqual(recorded[1], 0.6)
+        status, out, _ = run("inspect", source, "--band", "0.02", "0.6")
+        self.assertIn("height band: 0.02 to 0.6 m", out)
+        self.assertNotIn("not reported as an obstacle", out)
+        self.assertGreater(out.count("obstacle footprint"), 1)
+        status, _, err = run("inspect", source, "--band", "0.5", "0.1")
+        self.assertEqual(status, 1)
+        self.assertIn("--band", err)
+
     def test_a_fitted_floor_is_found_again_from_its_elevation(self):
         scene = self.noisy_floor(0.02, tilt_deg=2.5)
         room = perimeter.survey(scene)

@@ -356,7 +356,7 @@ def approve(scene, review):
             raise MapError("confirmed_floor_xy_m leaves the room shell, as closed at "
                            "its doorways")
 
-    band = _list(review.get("height_band_m", scan.HEIGHT_BAND_M), "height_band_m")
+    band = _list(review.get("height_band_m", scan.default_band(room)), "height_band_m")
     if len(band) != 2:
         raise MapError("height_band_m must be [low, high]")
     band = [_number(v, "height_band_m") for v in band]

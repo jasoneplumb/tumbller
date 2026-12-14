@@ -623,7 +623,18 @@ def _solid(region):
     return polygons
 
 
-def footprints(room, shell, band=HEIGHT_BAND_M, wall_margin=WALL_MARGIN_M):
+def default_band(room):
+    """The height band used when none is given: from the larger of the fixed
+    lower edge and the floor's support tolerance, since rough floor just outside
+    the fit would otherwise show up as many strips of obstacle. A floor at the
+    minimum tolerance (FLOOR_TOLERANCE_M: a clean scan, or a named level) is
+    not rough, so it keeps the fixed edge."""
+    if room.floor_tolerance <= FLOOR_TOLERANCE_M:
+        return HEIGHT_BAND_M
+    return (max(HEIGHT_BAND_M[0], room.floor_tolerance), HEIGHT_BAND_M[1])
+
+
+def footprints(room, shell, band=None, wall_margin=WALL_MARGIN_M):
     """Footprints of the geometry that stands in the height band inside the
     shell, to the CELL_M grid: the connected occupied regions, traced as they
     are, so an L-shaped wall run stays an L. Geometry within `wall_margin` of
@@ -634,6 +645,7 @@ def footprints(room, shell, band=HEIGHT_BAND_M, wall_margin=WALL_MARGIN_M):
     surface in between is floor (it supports the outline), not something to
     avoid. Membership is used rather than raising the band by the tolerance,
     which would also hide real low obstacles."""
+    band = band or default_band(room)
     low, high = room.floor_elevation + band[0], room.floor_elevation + band[1]
     cells, faces = set(), []
     for triangle in room.triangles:
