@@ -347,6 +347,7 @@ enum {
     TB_PID_KP_YAW,    /* V/(rad/s) */
     TB_PID_KI_YAW,    /* V/rad */
     TB_PID_INT_LIMIT, /* bound on each integrator's output, V; <= 0 turns both off */
+    TB_PID_V_STICK,   /* stiction dither's size with the wheels stopped, V; <= 0 turns it off */
     TB_PID_PARAM_COUNT
 };
 
@@ -354,6 +355,7 @@ typedef struct {
     float params[TB_PID_PARAM_COUNT];
     float vel_integral; /* V */
     float yaw_integral; /* V */
+    uint8_t dither;     /* where the stiction dither is in its cycle, control periods */
 } tb_pid_t;
 
 /* Initialises `ctx` with default gains and fills in `iface`. */

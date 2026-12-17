@@ -13,7 +13,8 @@
  * holds depends on where the wheels are. With `roll_resist` set, the floor
  * drags on the wheels against the motion either way (rolling resistance, as
  * a soft floor gives); the robot then leans into the motion to roll at all.
- * With `com_offset` set, the centre of mass is off the body's axis, as with
+ * With `roll_stick` set above it, a wheel at rest must also break a larger
+ * drag before it starts to roll, as on carpet. With `com_offset` set, the centre of mass is off the body's axis, as with
  * a stand clipped on: the IMU still reads the body's tilt, and
  * the robot balances with the body leaning that much forward. Not
  * modelled: wheel slip, and the IMU's offset from the axle.
@@ -59,6 +60,10 @@ typedef struct {
     double stribeck_w; /* wheel speed over which friction falls from friction_s to friction_v, rad/s */
     double roll_resist; /* rolling resistance at the floor, as a fraction of the robot's weight */
     double roll_w;      /* wheel speed over which it builds up, rad/s */
+    /* The drag a wheel at rest has to break to start rolling, as a fraction
+     * of the robot's weight. It falls to roll_resist over stribeck_w, as the
+     * motors' friction falls; at or below roll_resist it adds nothing. */
+    double roll_stick;
     double i_wheel_own; /* one wheel's inertia without the rotor's, kg m^2 */
     double backlash;    /* play in the gears at the wheel, rad; zero for rigid gears */
     double gear_stiffness; /* both gearboxes once the play is taken up, N m/rad */
@@ -123,6 +128,7 @@ static inline void plant_init(plant_t *pl, double tilt0)
         .stribeck_w = 0.5,   /* guessed */
         .roll_resist = 0.0,  /* none: a hard floor; about 0.05 on the floor of 2026-11-27 */
         .roll_w = 0.05,      /* chosen, as friction_w */
+        .roll_stick = 0.0,   /* none; 0.12 needs about 1 V to start, as a carpet did */
         .i_wheel_own = 2.0e-5, /* guessed: a 30 g wheel and tyre */
         .backlash = 0.031, /* fitted: 1.8 degrees */
         .gear_stiffness = 20.0, /* guessed */
@@ -243,8 +249,12 @@ static inline void plant_deriv(const plant_params_t *p, const plant_state_t *s,
     const double a = p->m_body + p->m_wheels + (2.0 * i_own + i_coupled) / (r * r);
     const double b = ml * cos_t - i_coupled / r;
     const double c = p->i_body + ml * p->l_com + i_coupled;
-    /* Rolling resistance, on the wheels' turning over the ground. */
-    const double roll = p->roll_resist * (p->m_body + p->m_wheels) * PLANT_G
+    /* Rolling resistance, on the wheels' turning over the ground: roll_stick
+     * at rest, falling to roll_resist as they roll. */
+    const double roll_fall = s->x_dot / (r * p->stribeck_w);
+    const double roll_level = p->roll_resist
+        + fmax(p->roll_stick - p->roll_resist, 0.0) * exp(-roll_fall * roll_fall);
+    const double roll = roll_level * (p->m_body + p->m_wheels) * PLANT_G
                       * tanh(s->x_dot / (r * p->roll_w));
     const double rhs1 = tau / r - roll + ml * sin_t * s->theta_dot * s->theta_dot;
     const double rhs2 = -tau + ml * PLANT_G * sin_t;

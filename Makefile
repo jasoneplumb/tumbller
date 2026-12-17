@@ -52,8 +52,10 @@ AVR_OBJS := $(CORE:core/%.c=$(BUILD)/avr/%.o)
 # -mcall-prologues saves and restores registers through shared libgcc routines
 # instead of inline in each function: about 600 bytes smaller under avr-gcc 7.3
 # and 820 under 14, for about 12 cycles (under 1 us) a call (docs/development.md,
-# "Flash budget").
-AVR_CFLAGS := -mmcu=atmega328p -Os -mcall-prologues -std=c11 $(WARN)
+# "Flash budget"). -mrelax lets the linker turn each call and jump whose target
+# is within reach into the 2-byte relative form: about 500 bytes under 7.3, and
+# the same instructions in effect.
+AVR_CFLAGS := -mmcu=atmega328p -Os -mcall-prologues -mrelax -std=c11 $(WARN)
 FW_CFLAGS := -DF_CPU=16000000UL -ffunction-sections -fdata-sections -Wl,--gc-sections
 
 AVRDUDE ?= $(shell command -v avrdude 2>/dev/null)

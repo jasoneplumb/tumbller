@@ -12,10 +12,10 @@
  *   accel_max              slew limit on the speed command, rad/s^2 of wheel
  *   delay_steps            extra whole control periods between a command and
  *                          the motors (0 to 8; default RIG_DELAY_DEFAULT)
- *   kp_tilt, kd_tilt, kp_vel, ki_vel, int_limit   PID gains
+ *   kp_tilt, kd_tilt, kp_vel, ki_vel, int_limit, v_stick   PID gains
  *   m_body, l_com, i_body, m_wheels, r_wheel, motor_k, motor_r, motor_tau,
  *   coast_rate, friction_v, friction_s, friction_w, stribeck_w, roll_resist,
- *   roll_w, i_wheel_own, backlash, gear_stiffness, gear_damping, vbat
+ *   roll_w, roll_stick, i_wheel_own, backlash, gear_stiffness, gear_damping, vbat
  *                          plant parameters (sim/plant.h)
  *   phone_h                a phone on top, its centre this many metres above
  *                          the axle (plant_add_phone); 0, the default, for none
@@ -92,14 +92,15 @@ int main(int argc, char **argv)
         {"accel_max", &accel_max},
         {"kp_tilt", &gain[TB_PID_KP_TILT]}, {"kd_tilt", &gain[TB_PID_KD_TILT]},
         {"kp_vel", &gain[TB_PID_KP_VEL]}, {"ki_vel", &gain[TB_PID_KI_VEL]},
-        {"int_limit", &gain[TB_PID_INT_LIMIT]},
+        {"int_limit", &gain[TB_PID_INT_LIMIT]}, {"v_stick", &gain[TB_PID_V_STICK]},
         {"m_body", &p->m_body}, {"l_com", &p->l_com}, {"i_body", &p->i_body},
         {"m_wheels", &p->m_wheels}, {"r_wheel", &p->r_wheel},
         {"motor_k", &p->motor_k}, {"motor_r", &p->motor_r}, {"motor_tau", &p->motor_tau},
         {"coast_rate", &p->coast_rate}, {"friction_v", &p->friction_v},
         {"friction_s", &p->friction_s}, {"friction_w", &p->friction_w},
         {"stribeck_w", &p->stribeck_w}, {"roll_resist", &p->roll_resist},
-        {"roll_w", &p->roll_w}, {"i_wheel_own", &p->i_wheel_own},
+        {"roll_w", &p->roll_w}, {"roll_stick", &p->roll_stick},
+        {"i_wheel_own", &p->i_wheel_own},
         {"backlash", &p->backlash}, {"gear_stiffness", &p->gear_stiffness},
         {"gear_damping", &p->gear_damping}, {"vbat", &p->vbat},
         {"phone_h", &phone_h},
