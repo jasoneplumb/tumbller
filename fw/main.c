@@ -73,7 +73,9 @@
  *                  header giving why the run ended. Only while idle.
  *   g              measure the gyro offsets; the robot must be still
  *   v MV           per-motor voltage limit in millivolts
- *   p INDEX MILLI  set a gain of the active controller to MILLI / 1000
+ *   p INDEX MILLI  set a gain of the active controller to MILLI / 1000, in
+ *                  the order of core/control.h; 7 is the stiction dither in
+ *                  V (default 1000, 0 for none, at most STICK_MAX_MV)
  *   r TICKS        report every TICKS control periods (4..200; 40..200, at
  *                  most 5 a second, when the link runs at 9600)
  *   n 0|1          link rate, kept across power-off: 0 for 115200 (the
@@ -342,6 +344,10 @@ typedef enum { MODE_IDLE, MODE_TEST, MODE_BALANCE } run_mode_t;
  * at the 3 V default the push of a finger on the button saturates the drive
  * (seen on the robot, 2026-11-27). */
 #define HOSTLESS_V_MAX 6.0f
+
+/* The largest stiction dither `p 7` accepts, mV: it is a square wave of that
+ * many volts on both motors whenever a set-off finds the wheels held. */
+#define STICK_MAX_MV 1500
 
 /* Flight record in EEPROM: a header (valid marker, why the run ended, sample
  * count) and the samples, oldest first. The marker is cleared before the
@@ -1112,7 +1118,8 @@ static void handle_line(const tb_line_t *line, const tb_sensors_t *sensors)
         }
         break;
     case 'p':
-        if (count != 2 || arg[0] < 0 || arg[0] >= pid.param_count) {
+        if (count != 2 || arg[0] < 0 || arg[0] >= pid.param_count
+            || (arg[0] == TB_PID_V_STICK && arg[1] > STICK_MAX_MV)) {
             reply = PSTR("err p");
         } else {
             pid.params[arg[0]] = (float)arg[1] * 0.001f;
