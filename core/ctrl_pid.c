@@ -14,10 +14,10 @@
  * way, reaches full size at twice that, and fades out as the wheels speed up
  * to STICK_W, rad/s. Each half of its square wave lasts STICK_HALF control
  * periods: 30 ms at the firmware's 200 Hz, about 17 Hz in all. STICK_T is
- * well under wander's 4.6 and 6.8 rad/s; the model's follow, catch and
- * range-stop checks, each within a millimetre or a percent of its bound,
- * pass at 1.25 under every noise seed the gate runs, but not all of them at
- * 1, 1.5 or 2 (#48). */
+ * above most of the targets follow holds a point with and well under
+ * wander's 4.6 and 6.8 rad/s. In the model a saturation-stop catch and the
+ * range stop's dip, each within a percent of its bound, also pass at 1.25
+ * under the gate's noise seeds but not at 2 (#48). */
 #define STICK_T 1.25f
 #define STICK_W 1.0f
 #define STICK_HALF 6U
