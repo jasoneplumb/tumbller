@@ -300,8 +300,23 @@ as 0.15 m/s and 6 in when wheel travel was read 1.545 times low.
   back-ups slower on both floors; a lean into the motion fixed at the drag's
   shortens them on the soft floor but doubles the hard floor's peak lean to
   20 degrees, and a faster integrator while the wheels are stopped tips it
-  over. So nothing is compensated yet: a fix needs to learn the floor's drag
-  as it goes.
+  over. The stiction dither (below) does not help either: in the model the
+  longest back-up there is still 5.9 to 6.0 s and the longest crawl 1.2 to
+  1.25 s, against 6.0 and 1.26 to 1.28 without it, since a square wave that
+  averages to nothing gives no lasting lean. So this drag is not compensated
+  yet: a fix needs to learn the floor's drag as it goes (#48).
+- Stiction dither (`core/ctrl_pid.c`, gain 7, `p 7 MILLI`, default 1 V, at
+  most 1.5 V). On carpet the wheels at rest need 0.8 to 1 V to start, and a
+  set-off's first drives are smaller, so the wheels stay put while the lean
+  grows. While the speed target is over 1.25 rad/s either way and the wheels
+  turn under 1 rad/s, the controller adds a square wave of that size, about
+  17 Hz, to both motors; it frees the wheels each half-cycle and adds almost
+  nothing to the mean drive. It is left out where it would take a motor past
+  the limit, so the saturation stop counts as before. In the model, on a
+  floor that needs 12% of the robot's weight to start the wheels
+  (`roll_stick`), eight wander set-offs cover 11.4 m in their first 8 s with
+  it and 2.9 m without; on a hard floor the set-offs, back-ups and peak lean
+  are the same to within 4%. Checked in the model only so far.
 - Four wander runs, the longest 120 s with 8 full cycles: the robot stayed up
   until the balance time limit stopped the motors, every turn was within the
   range, both side bumps turned away, and the 6 head-on bumps split 3 and 3.

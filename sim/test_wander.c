@@ -1396,17 +1396,20 @@ static void test_closed_loop_cycle(void)
  * drive and speed integrator once the speed target has ramped to the
  * back-up's, the most integrator either way from the back-up's end until it
  * sets off, and the time from the ramp to the back-up being found stuck (-1
- * for never). */
+ * for never). With the stiction dither at `v_stick`: pinned, the wheels stay
+ * stopped behind the target, so it runs, and the drive it gives includes the
+ * dither's square wave. */
 typedef struct {
     double drive, integral, after, stuck_after;
     bool armed, set_off;
     double max_tilt;
 } pinned_t;
 
-static pinned_t run_pinned(bool detect, double hold)
+static pinned_t run_pinned(bool detect, double hold, float v_stick)
 {
     rig_t rig;
     rig_init(&rig, 0.0);
+    rig.ctrl[CTRL_PID].params[TB_PID_V_STICK] = v_stick;
     const double r = rig.plant.p.r_wheel;
     const double wall = 0.05;   /* axle x */
     const double catch = 0.005; /* the body is caught this close to it */
@@ -1465,10 +1468,10 @@ static pinned_t run_pinned(bool detect, double hold)
         }
     }
     out.max_tilt = rig.max_tilt;
-    printf("  %s, hold %.0f deg: drive up to %.2f V, integrator %.2f V backing up and %.2f V "
-           "after; stuck %.2f s after the ramp\n",
-           detect ? "detected" : "undetected", hold / DEG, out.drive, out.integral, out.after,
-           out.stuck_after);
+    printf("  %s, hold %.0f deg, v_stick %.1f: drive up to %.2f V, integrator %.2f V backing "
+           "up and %.2f V after; stuck %.2f s after the ramp\n",
+           detect ? "detected" : "undetected", hold / DEG, (double)v_stick, out.drive,
+           out.integral, out.after, out.stuck_after);
     return out;
 }
 
@@ -1483,19 +1486,34 @@ static void test_closed_loop_pinned_backup(void)
          * and the turn. On the default gains it is 2.0 to 2.5 V by the end
          * of the back-up (over 3 on the reference gains), and at the limit
          * after. */
-        const pinned_t before = run_pinned(false, holds[k]);
+        const pinned_t before = run_pinned(false, holds[k], 0.0f);
         CHECK(before.integral > 1.5 && before.after > 3.9);
         CHECK(before.stuck_after < 0.0);
 
         /* With it, the back-up ends about stuck_time after the target ramps,
-         * and the restart leaves nothing wound up. */
-        const pinned_t after = run_pinned(true, holds[k]);
+         * and the restart leaves nothing wound up. Without the dither, whose
+         * square wave would otherwise set the peak drive. */
+        const pinned_t after = run_pinned(true, holds[k], 0.0f);
         CHECK(after.stuck_after > 0.9 && after.stuck_after < 1.3);
         CHECK(after.drive < 2.0);
         CHECK(after.drive < 0.7 * before.drive); /* 0.57 to 0.65 of it on the defaults */
         CHECK(after.integral < 1.0 && after.after < 1.0);
         CHECK(after.armed && after.set_off);
         CHECK(after.max_tilt < 20.0 * DEG);
+
+        /* With the stiction dither. Held upright by the wall, the back-up is
+         * still found stuck on time, with nothing wound up: the dither is
+         * added after the integrator. Caught at -1 degree, its shaking at
+         * times frees the body (under the default noise seed and 11), and
+         * the robot then backs up instead; either way it stays up and
+         * carries on. */
+        const pinned_t dither = run_pinned(true, holds[k], 1.0f);
+        if (k == 0) {
+            CHECK(dither.stuck_after > 0.9 && dither.stuck_after < 1.3);
+            CHECK(dither.integral < 1.0 && dither.after < 1.0);
+        }
+        CHECK(dither.armed && dither.set_off);
+        CHECK(dither.max_tilt < 20.0 * DEG);
     }
 }
 
@@ -1506,14 +1524,15 @@ static void test_closed_loop_pinned_backup(void)
  * forward. Gives the steady cruise lean, by the estimator, the longest
  * back-up and the longest crawl: the speed target at or past
  * CRAWL_TARGET back and the wheels, smoothed as for backup_slow, slower than
- * CRAWL_WHEEL either way, as the robot crept on 2026-11-27. */
+ * CRAWL_WHEEL either way, as the robot crept on 2026-11-27. Also the peak
+ * true lean after standing, with the stiction dither at `v_stick`. */
 typedef struct {
-    double cruise_tilt, longest, crawl;
+    double cruise_tilt, longest, crawl, max_tilt;
     int backups;
     bool armed;
 } floor_run_t;
 
-static floor_run_t run_floor(double friction_scale, double roll_resist)
+static floor_run_t run_floor(double friction_scale, double roll_resist, float v_stick)
 {
     rig_t rig;
     rig_init(&rig, 0.0);
@@ -1522,6 +1541,7 @@ static floor_run_t run_floor(double friction_scale, double roll_resist)
     rig.plant.p.friction_v *= friction_scale;
     rig.plant.p.friction_s *= friction_scale;
     rig.plant.p.roll_resist = roll_resist;
+    rig.ctrl[CTRL_PID].params[TB_PID_V_STICK] = v_stick;
     const double r = rig.plant.p.r_wheel;
     tb_wander_t w;
     tb_setpoint_t sp = {0};
@@ -1533,6 +1553,7 @@ static floor_run_t run_floor(double friction_scale, double roll_resist)
     for (int i = 0; i < 400; i++) {
         rig_step(&rig, 0.0, 0.0);
     }
+    rig.max_tilt = 0.0;
     while (rig.t < 120.0 && out.backups < 6 && rig.loop.armed) {
         const tb_wander_phase_t before = w.phase;
         const float range = w.phase == TB_WANDER_FORWARD && w.elapsed > 4.0f ? 0.15f : NO_RANGE;
@@ -1561,10 +1582,11 @@ static floor_run_t run_floor(double friction_scale, double roll_resist)
     }
     out.cruise_tilt = cruising ? tilt_sum / (double)cruising : 0.0;
     out.armed = rig.loop.armed;
-    printf("  friction x%.0f, rolling resistance %.2f: cruise lean %.2f deg, %d back-ups, "
-           "longest %.2f s, longest crawl %.2f s\n",
-           friction_scale, roll_resist, out.cruise_tilt / DEG, out.backups, out.longest,
-           out.crawl);
+    out.max_tilt = rig.max_tilt;
+    printf("  friction x%.0f, rolling resistance %.2f, v_stick %.1f: cruise lean %.2f deg, "
+           "peak %.1f deg, %d back-ups, longest %.2f s, longest crawl %.2f s\n",
+           friction_scale, roll_resist, (double)v_stick, out.cruise_tilt / DEG,
+           out.max_tilt / DEG, out.backups, out.longest, out.crawl);
     return out;
 }
 
@@ -1575,26 +1597,130 @@ static floor_run_t run_floor(double friction_scale, double roll_resist)
  * Dry friction in the motors needs more drive and no more lean; a drag at
  * the floor needs a lean into the motion and little more drive, and the
  * model with one creeps as the robot did. On a hard floor a back-up takes
- * 2.7 s, and three times the friction does not slow it. */
+ * under 3 s, and three times the friction does not slow it. */
 static void test_closed_loop_floor_drag(void)
 {
     printf("closed_loop_floor_drag\n");
-    const floor_run_t hard = run_floor(1.0, 0.0);
-    const floor_run_t sticky = run_floor(3.0, 0.0);
-    const floor_run_t drag = run_floor(1.0, 0.05);
+    const float v_stick = 1.0f;
+    const floor_run_t hard = run_floor(1.0, 0.0, v_stick);
+    const floor_run_t hard_off = run_floor(1.0, 0.0, 0.0f);
+    const floor_run_t sticky = run_floor(3.0, 0.0, v_stick);
+    const floor_run_t drag = run_floor(1.0, 0.05, v_stick);
+    const floor_run_t drag_off = run_floor(1.0, 0.05, 0.0f);
 
     CHECK(hard.armed && hard.backups == 6 && hard.longest < 3.5 && hard.crawl < 0.5);
+    /* The stiction dither leaves the hard floor's back-ups and lean as they
+     * were, to within 10%. */
+    CHECK(fabs(hard.longest / hard_off.longest - 1.0) < 0.1);
+    CHECK(fabs(hard.max_tilt / hard_off.max_tilt - 1.0) < 0.1);
     CHECK(sticky.armed && sticky.backups == 6 && sticky.longest < 3.5 && sticky.crawl < 0.5);
     CHECK(fabs(sticky.cruise_tilt - hard.cruise_tilt) < 1.0 * DEG);
     /* The robot leaned 3.0 degrees more than its median elsewhere; the model
      * leans 3.5 more. */
     const double lean = drag.cruise_tilt - hard.cruise_tilt;
     CHECK(lean > 2.5 * DEG && lean < 4.5 * DEG);
-    /* Not fixed: a back-up there stops dead for most of a second, and
-     * the longest runs nearly 5 s. The robot crept for 1 to 2.6 s and 8 of
-     * its 12 back-ups ran to the 6 s time-out, so the model's drag is if
-     * anything too gentle. */
+    /* Not fixed (#48): a back-up there crawls for over a second, and the
+     * longest runs to the 6 s time-out. The robot crept for 1 to 2.6 s and
+     * 8 of its 12 back-ups ran to the time-out, so the model's drag is if
+     * anything too gentle. The stiction dither does not help: this drag
+     * lasts while the wheels roll, and only a lean into the motion carries
+     * it, which a square wave that averages to nothing does not give. A fix
+     * should make every back-up here end in under 3.5 s with no crawl over
+     * 1 s, and leave the hard floor as it is. */
+    CHECK(drag_off.armed && drag_off.backups == 6 && drag_off.longest > 4.0
+          && drag_off.crawl > 0.7);
     CHECK(drag.armed && drag.backups == 6 && drag.longest > 4.0 && drag.crawl > 0.7);
+}
+
+/* A wander setting off on carpet: the wheels must break `roll_stick` of the
+ * robot's weight to start rolling and roll_resist 0.05 once they do (zero for
+ * a hard floor), at a motor limit of `v_max` and the speed ramp `accel`,
+ * after 2 s standing, its turns chosen by `seed`. Gives the distance covered
+ * in its first 8 s, m; adds the largest true lean in its first 3 s, rad, to
+ * *tilt_sum, and counts a fall in *falls. */
+static double carpet_wander(double roll_stick, float v_stick, float v_max, float accel,
+                            uint32_t seed, double *tilt_sum, int *falls)
+{
+    rig_t rig;
+    rig_init(&rig, 0.0);
+    rig.loop.limits.v_max = v_max;
+    rig.loop.limits.wheel_accel_max = accel;
+    rig.plant.p.vbat = 7.9;
+    if (roll_stick > 0.0) {
+        rig.plant.p.roll_resist = 0.05;
+        rig.plant.p.roll_stick = roll_stick;
+    }
+    rig.ctrl[CTRL_PID].params[TB_PID_V_STICK] = v_stick;
+    tb_wander_t w;
+    tb_setpoint_t sp = {0};
+    tb_wander_init(&w, seed);
+    for (int i = 0; i < 400; i++) {
+        rig_step(&rig, 0.0, 0.0);
+    }
+    const double t0 = rig.t, x0 = rig.plant.s.x;
+    double max_tilt = 0.0;
+    while (rig.t < t0 + 8.0 && rig.loop.armed) {
+        tb_wander_step(&w, &rig.loop.state, &rig.loop.target, &rig.cmd, NO_RANGE, NO_IR,
+                       (float)CONTROL_DT, &sp);
+        rig_step(&rig, (double)sp.wheel_vel * rig.plant.p.r_wheel, (double)sp.yaw_rate);
+        if (rig.t - t0 < 3.0) {
+            max_tilt = fmax(max_tilt, fabs(rig.plant.s.theta));
+        }
+    }
+    *tilt_sum += max_tilt;
+    *falls += !rig.loop.armed;
+    return rig.plant.s.x - x0;
+}
+
+/* Wander set-offs at the default ramp on the button run's limit, and at a
+ * third of it at 7.5 V, each with four choices of turns: the total distance
+ * in their first 8 s, how many went over 1 m, the mean peak lean and the
+ * falls. */
+typedef struct {
+    double travel, lean;
+    int falls, moved;
+} set_offs_t;
+
+static set_offs_t carpet_set_offs(double roll_stick, float v_stick)
+{
+    static const uint32_t seeds[] = {777, 1, 2, 3};
+    const float accels[] = {3.0f * 1.545f, 1.0f * 1.545f};
+    const float limits[] = {6.0f, 7.5f};
+    set_offs_t out = {0};
+    double tilt_sum = 0.0;
+    for (int k = 0; k < 2; k++) {
+        for (int j = 0; j < 4; j++) {
+            const double x = carpet_wander(roll_stick, v_stick, limits[k], accels[k], seeds[j],
+                                           &tilt_sum, &out.falls);
+            out.travel += x;
+            out.moved += x > 1.0;
+        }
+    }
+    out.lean = tilt_sum / 8.0;
+    printf("  roll_stick %.2f, v_stick %.1f: %.2f m in all, %d of 8 over 1 m, mean peak lean "
+           "%.1f deg, %d falls\n", roll_stick, (double)v_stick, out.travel, out.moved,
+           out.lean / DEG, out.falls);
+    return out;
+}
+
+/* On carpet a wander's set-off can hold the wheels still for over a second
+ * while the lean grows. On the model's carpet, which needs 0.12 of the
+ * robot's weight to start the wheels, the stiction dither gets set-offs
+ * going; on a hard floor they are the same to within 10%. */
+static void test_closed_loop_carpet_set_off(void)
+{
+    printf("closed_loop_carpet_set_off\n");
+    const set_offs_t hard = carpet_set_offs(0.0, 1.0f);
+    const set_offs_t hard_off = carpet_set_offs(0.0, 0.0f);
+    CHECK(hard.falls == 0 && hard_off.falls == 0);
+    CHECK(fabs(hard.travel / hard_off.travel - 1.0) < 0.1);
+    CHECK(fabs(hard.lean / hard_off.lean - 1.0) < 0.1);
+
+    const set_offs_t carpet = carpet_set_offs(0.12, 1.0f);
+    const set_offs_t carpet_off = carpet_set_offs(0.12, 0.0f);
+    CHECK(carpet.falls == 0);
+    CHECK(carpet.travel > 2.0 * carpet_off.travel && carpet.moved > carpet_off.moved);
+    CHECK(carpet.lean < carpet_off.lean);
 }
 
 int main(void)
@@ -1622,6 +1748,7 @@ int main(void)
     test_closed_loop_ir_stop();
     test_closed_loop_pinned_backup();
     test_closed_loop_floor_drag();
+    test_closed_loop_carpet_set_off();
 
     printf("%s\n", failures ? "FAILED" : "all wander tests passed");
     return failures ? 1 : 0;

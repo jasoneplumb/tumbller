@@ -58,6 +58,12 @@ on an earlier tree (`make fw BOOT_512=1`):
 | avr-gcc 14.2 (CI) | 32,250 bytes | 31,432 bytes |
 | avr-gcc 14.3 (`ubuntu:26.04` image) | 32,250 bytes | 31,432 bytes |
 
+The build also uses `-mrelax`: the linker turns each call or jump whose
+target is in reach into its 2-byte relative form, which does the same. Under
+avr-gcc 7.3 it took the tree before the stiction dither from 31,868 to about
+31,450 bytes, and with the dither the image is 31,834 bytes (32,344 without
+the flag, over the limit).
+
 Without the flag, gcc 14 left 6 of the 32,256 bytes free. The flag costs
 about 12 cycles (under 1 us at 16 MHz) for each call to one of the 16
 functions that use the shared routines. Its effect on the loop time has not

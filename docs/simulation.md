@@ -15,7 +15,9 @@ All are in true wheel units. They were identified again on 2026-11-26.
   7.8 ohm.
 - Chosen: the wheel speed over which dry friction builds up (0.05 rad/s, so
   that a wheel sticks), no delay between a command and the motors beyond
-  the control period (`sim/rig.h`), and no rolling resistance at the floor
+  the control period (`sim/rig.h`), no extra drag for a wheel at rest to
+  break (`roll_stick`; 12% of the robot's weight needs about 1 V to start the
+  wheels, as a carpet did), and no rolling resistance at the floor
   (`roll_resist`; about 5% of the robot's weight on the floor of 2026-11-27,
   see [Wander](behaviour.md#wander)).
 - Guessed: wheel mass and the wheels' own share of the inertia, track, yaw

@@ -510,6 +510,202 @@ static void test_integrators_off_without_a_limit(void)
     CHECK(rig.max_tilt < 10.0 * DEG);
 }
 
+/* One period of two PID controllers given the same state and speed target,
+ * `on` with the stiction dither (core/ctrl_pid.c) and `off` without. The
+ * dither is added after the integrators, so the difference between their
+ * commands is the dither alone; it must be the same on both motors. */
+static float dither_seen(tb_controller_t *on, tb_controller_t *off, const tb_state_t *state,
+                         float target, float v_limit)
+{
+    const tb_setpoint_t sp = {.wheel_vel = target};
+    tb_command_t a, b;
+
+    on->step(on->ctx, state, &sp, (float)CONTROL_DT, v_limit, &a);
+    off->step(off->ctx, state, &sp, (float)CONTROL_DT, v_limit, &b);
+    CHECK(fabsf((a.left - b.left) - (a.right - b.right)) < 1e-5f);
+    return a.left - b.left;
+}
+
+static void test_stiction_dither_rules(void)
+{
+    begin("stiction_dither_rules");
+    tb_pid_t pon, poff;
+    tb_controller_t on, off;
+    tb_pid_init(&pon, &on, "on");
+    tb_pid_init(&poff, &off, "off");
+    poff.params[TB_PID_V_STICK] = 0.0f;
+    const float v = pon.params[TB_PID_V_STICK];
+    CHECK(v == 1.0f);
+    tb_state_t st = {0};
+
+    /* With no speed target, or one of 1.25 rad/s or less, nothing: balancing
+     * in place and holding a point are unchanged, even with the wheels
+     * swinging the other way on the gears' play. */
+    for (int i = 0; i < 20; i++) {
+        CHECK(dither_seen(&on, &off, &st, 0.0f, 6.0f) == 0.0f);
+        CHECK(dither_seen(&on, &off, &st, 1.25f, 6.0f) == 0.0f);
+        CHECK(dither_seen(&on, &off, &st, -0.5f, 6.0f) == 0.0f);
+    }
+    st.wheel_vel = 0.95f;
+    CHECK(dither_seen(&on, &off, &st, -0.14f, 6.0f) == 0.0f);
+    st.wheel_vel = 0.0f;
+
+    /* With the wheels stopped and a target of 2.5 rad/s or more either way,
+     * a square wave of v_stick, 6 periods each way. */
+    const float targets[] = {2.5f, -3.0f};
+    for (int k = 0; k < 2; k++) {
+        on.reset(on.ctx);
+        off.reset(off.ctx);
+        int ups = 0, flips = 0;
+        float previous = 0.0f;
+        for (int i = 0; i < 24; i++) {
+            const float d = dither_seen(&on, &off, &st, targets[k], 6.0f);
+            CHECK(fabsf(fabsf(d) - v) < 1e-5f);
+            ups += d > 0.0f;
+            flips += i > 0 && d * previous < 0.0f;
+            previous = d;
+        }
+        CHECK(ups == 12 && flips == 4); /* the first half-cycle one period short */
+        /* The integrators never see it. */
+        CHECK(pon.vel_integral == poff.vel_integral && pon.yaw_integral == poff.yaw_integral);
+    }
+
+    /* It fades in with the target and out as the wheels speed up. */
+    CHECK(fabsf(fabsf(dither_seen(&on, &off, &st, 1.875f, 6.0f)) - 0.5f * v) < 1e-5f);
+    st.wheel_vel = 0.5f;
+    CHECK(fabsf(fabsf(dither_seen(&on, &off, &st, 3.0f, 6.0f)) - 0.5f * v) < 1e-5f);
+    st.wheel_vel = -1.0f;
+    CHECK(dither_seen(&on, &off, &st, 3.0f, 6.0f) == 0.0f);
+    /* Reversing, with the wheels still turning slowly the old way: faded by
+     * their speed alone. */
+    st.wheel_vel = 0.5f;
+    CHECK(fabsf(fabsf(dither_seen(&on, &off, &st, -3.0f, 6.0f)) - 0.5f * v) < 1e-5f);
+
+    /* Not where it would take a motor past the limit, so that a drive held
+     * there stays there for the saturation stop. From a reset the drive is
+     * the tilt and speed terms alone. */
+    st = (tb_state_t){.tilt = 0.1f};
+    const float drive =
+        fabsf(0.1f * pon.params[TB_PID_KP_TILT] - 3.0f * pon.params[TB_PID_KP_VEL]);
+    on.reset(on.ctx);
+    off.reset(off.ctx);
+    CHECK(dither_seen(&on, &off, &st, 3.0f, drive + 0.5f * v) == 0.0f);
+    on.reset(on.ctx);
+    off.reset(off.ctx);
+    CHECK(dither_seen(&on, &off, &st, 3.0f, drive + 2.0f * v) != 0.0f);
+
+    /* A gain of zero, below it or NaN turns it off. */
+    st = (tb_state_t){0};
+    const float gains[] = {0.0f, -1.0f, NAN};
+    for (int k = 0; k < 3; k++) {
+        pon.params[TB_PID_V_STICK] = gains[k];
+        CHECK(dither_seen(&on, &off, &st, 3.0f, 6.0f) == 0.0f);
+    }
+}
+
+/* A 0.23 m/s drive for 3 s from a standstill, then a stop, on a floor whose
+ * wheels must break `roll_stick` of the robot's weight to start rolling
+ * (roll_resist 0.05 once they do; zero for a hard floor), with the dither at
+ * `v_stick`, at the button run's limit on a full pack. */
+typedef struct {
+    bool armed;
+    double max_tilt; /* rad, true */
+    double reach;    /* s until the wheels first turn at 3 rad/s; -1 for never */
+    double travel;   /* m in the 3 s */
+    /* rad: the most the wheel travel the loop counts, from encoder edges
+     * whose direction it takes from the motor voltage, is off the true one */
+    double miscount;
+} set_off_t;
+
+static set_off_t drive_set_off(double roll_stick, float v_stick)
+{
+    rig_t rig;
+    rig_init(&rig, 0.0);
+    rig.loop.limits.v_max = 6.0f;
+    rig.plant.p.vbat = 7.9;
+    if (roll_stick > 0.0) {
+        rig.plant.p.roll_resist = 0.05;
+        rig.plant.p.roll_stick = roll_stick;
+    }
+    rig.ctrl[CTRL_PID].params[TB_PID_V_STICK] = v_stick;
+    rig_run(&rig, 2.0, 0.0, 0.0);
+
+    set_off_t out = {.reach = -1.0};
+    const double t0 = rig.t, x0 = rig.plant.s.x, r = rig.plant.p.r_wheel;
+    const double counted0 = (double)rig.loop.state.wheel_pos;
+    rig.max_tilt = 0.0;
+    while (rig.t < t0 + 6.0 - 0.5 * CONTROL_DT && rig.loop.armed) {
+        const bool driving = rig.t < t0 + 3.0 - 0.5 * CONTROL_DT;
+        rig_step(&rig, driving ? 0.232 : 0.0, 0.0);
+        if (out.reach < 0.0 && rig.plant.s.x_dot / r > 3.0) {
+            out.reach = rig.t - t0;
+        }
+        if (driving) {
+            out.travel = rig.plant.s.x - x0;
+        }
+        const double counted = (double)rig.loop.state.wheel_pos - counted0;
+        out.miscount = fmax(out.miscount, fabs(counted - (rig.plant.s.x - x0) / r));
+    }
+    out.armed = rig.loop.armed;
+    out.max_tilt = rig.max_tilt;
+    printf("  roll_stick %.2f, v_stick %.1f: %s, peak lean %.1f deg, 3 rad/s at %.2f s, "
+           "%.2f m, wheel travel miscounted by up to %.2f rad\n", roll_stick, (double)v_stick,
+           out.armed ? "up" : "fell", out.max_tilt / DEG, out.reach, out.travel, out.miscount);
+    return out;
+}
+
+/* On carpet the wheels can stay put for over a second as a drive sets off,
+ * because the loop's first drives are under the 0.8 to 1 V it takes to
+ * start them; the lean grows meanwhile, and once they break free it may be
+ * too late to catch. In the model, a floor that needs 0.12 of the robot's
+ * weight to start the wheels holds them until about 1 V; on one that needs
+ * 0.2 the robot leans 12 degrees and does not move in the 3 s at all. The
+ * dither gets both going sooner and with less lean; on a hard floor the drive
+ * is the same, and balancing in place is unchanged. */
+static void test_stiction_on_carpet(void)
+{
+    begin("stiction_on_carpet");
+    const set_off_t thick_off = drive_set_off(0.2, 0.0f);
+    const set_off_t thick = drive_set_off(0.2, 1.0f);
+    CHECK(thick_off.travel < 0.05);
+    CHECK(thick.armed && thick.travel > 0.3);
+    CHECK(thick.max_tilt < thick_off.max_tilt - 2.0 * DEG);
+    /* The loop takes each encoder edge's direction from the motor voltage,
+     * which the dither flips. The wheels follow it, so the travel counted
+     * stays close to the true travel. */
+    CHECK(thick.miscount < 0.25);
+
+    const set_off_t carpet_off = drive_set_off(0.12, 0.0f);
+    const set_off_t carpet = drive_set_off(0.12, 1.0f);
+    CHECK(carpet_off.armed && carpet.armed);
+    CHECK(carpet.miscount < 0.25);
+    /* 1.6 to 2.6 degrees less lean and 0.45 to 0.54 s sooner under the
+     * gate's noise seeds. */
+    CHECK(carpet.max_tilt < carpet_off.max_tilt - 1.0 * DEG);
+    CHECK(carpet.reach > 0.0 && carpet.reach < carpet_off.reach - 0.15);
+
+    const set_off_t hard_off = drive_set_off(0.0, 0.0f);
+    const set_off_t hard = drive_set_off(0.0, 1.0f);
+    CHECK(hard_off.armed && hard.armed);
+    CHECK(hard.miscount < 0.25);
+    CHECK(fabs(hard.max_tilt / hard_off.max_tilt - 1.0) < 0.1);
+    CHECK(fabs(hard.reach / hard_off.reach - 1.0) < 0.1);
+    CHECK(fabs(hard.travel / hard_off.travel - 1.0) < 0.1);
+
+    /* Balancing in place, the commands with and without are the same. */
+    rig_t a, b;
+    rig_init(&a, 3.0);
+    rig_init(&b, 3.0);
+    b.ctrl[CTRL_PID].params[TB_PID_V_STICK] = 0.0f;
+    bool same = true;
+    for (int i = 0; i < 2000; i++) {
+        rig_step(&a, 0.0, 0.0);
+        rig_step(&b, 0.0, 0.0);
+        same = same && a.cmd.left == b.cmd.left && a.cmd.right == b.cmd.right;
+    }
+    CHECK(same && a.loop.armed);
+}
+
 /* How hard the motors are being worked while standing still: the largest
  * drive voltage and how often it changes sign, over `seconds`. */
 static void idle_drive(rig_t *rig, double seconds, double *peak_volts, double *flips_per_s)
@@ -743,6 +939,8 @@ int main(int argc, char **argv)
     test_cuts_motors_past_tilt_limit();
     test_disarms_on_corrupt_sample();
     test_integrators_off_without_a_limit();
+    test_stiction_dither_rules();
+    test_stiction_on_carpet();
     test_shakes_at_the_higher_rate_gain_only();
     test_default_gains_shake();
     test_wheel_direction_rules();
